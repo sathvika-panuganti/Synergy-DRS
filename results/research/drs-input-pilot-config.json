@@ -1,0 +1,19 @@
+{
+  "dataset": "DrugComb",
+  "selection_pilot": true,
+  "splits": {
+    "method": "GroupShuffleSplit",
+    "group": "canonical unordered drug pair",
+    "n_splits": 2,
+    "validation_fraction": 0.2,
+    "seed": 114
+  },
+  "estimator": "conservative XGBoost configuration from drugcomb-confirmation",
+  "training_device": "cuda",
+  "jobs": 3,
+  "variants": {
+    "onehot": "Current ordered drug vectors with training-fold one-hot cell-line IDs",
+    "symmetric": "Per-gene mean and absolute difference for DS or DRS with one-hot cell-line IDs",
+    "expression": "Current drug vectors with expression-only PCA fitted on unique training-fold cell lines. Expression is channel 0 of the 4079 by 6 profile. PCA uses 16 components, randomized SVD and seed 42."
+  }
+}

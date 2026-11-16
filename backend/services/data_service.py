@@ -3,25 +3,15 @@ from pathlib import Path
 from functools import lru_cache
 import json
 
-import joblib
+from .prediction_service import load_model
+from .research_features import SYNERGY_THRESHOLD
 
 ROOT = Path(__file__).resolve().parents[2]
-PREDICTION_MODEL = ROOT / "backend" / "models" / "combined_drs_structure_xgboost.joblib"
 DRUG_NAMES_FILE = ROOT / "datasets" / "metadata" / "drug_names.json"
-METRICS_FILE = ROOT / "frontend" / "data" / "metrics.json"
 REPORT_FILE = ROOT / "frontend" / "data" / "model_report.json"
-OPTIONS_FALLBACK = ROOT / "frontend" / "data" / "options.json"
 
-SYNERGY_THRESHOLD = 10.0
 EXAMPLES_PER_GROUP = 24
 SUGGESTION_LIMIT = 60
-
-
-@lru_cache(maxsize=1)
-def _prediction_bundle():
-    if not PREDICTION_MODEL.exists():
-        return None
-    return joblib.load(PREDICTION_MODEL)
 
 
 @lru_cache(maxsize=1)
@@ -37,24 +27,19 @@ def _drug_names():
     return {str(key): str(value) for key, value in data.items() if value}
 
 
-def _label(smiles):
-    return _drug_names().get(smiles, "")
+def drug_label(smiles):
+    """Return the local display name or the canonical SMILES."""
+    return _drug_names().get(smiles, smiles)
 
 
 @lru_cache(maxsize=1)
 def get_options():
-    """Cell lines, drug suggestions, and recorded examples pooled over all datasets."""
-    bundle = _prediction_bundle()
-    if bundle is None:
-        with OPTIONS_FALLBACK.open(encoding="utf-8") as stream:
-            return json.load(stream)
+    """Cell lines, drug suggestions, and recorded examples for the serving cohort."""
+    bundle = load_model()
 
     names = _drug_names()
     supported_cells = set(bundle.get("supported_cell_lines", []))
     rows, best_for_drug = [], {}
-    # observed_scores is already pooled across Almanac, DrugComb, DrugCombDB,
-    # OncologyScreen and Oneil and keyed by canonical unordered pair + cell line,
-    # so reversed pairs and cross-dataset duplicates collapse to one entry.
     for (drug1, drug2, cell_line), observed in bundle.get("observed_scores", {}).items():
         if not drug1 or not drug2 or not cell_line or cell_line not in supported_cells:
             continue
@@ -94,15 +79,13 @@ def get_options():
     }
 
 
-def _read_json(path):
-    if not path.exists():
-        return None
-    with path.open(encoding="utf-8") as stream:
-        return json.load(stream)
-
-
+@lru_cache(maxsize=1)
 def get_dashboard_data():
-    """Recorded evaluation: the legacy model comparison plus the signature-model run."""
-    dashboard = _read_json(METRICS_FILE) or {"evaluation": {}, "metrics": []}
-    dashboard["report"] = _read_json(REPORT_FILE)
-    return dashboard
+    """Return the held-out evaluation shipped with the current model release."""
+    try:
+        report = json.loads(REPORT_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise RuntimeError("The evaluation report is unavailable.") from error
+    if report.get("release_id") != load_model()["release_id"]:
+        raise RuntimeError("The evaluation report does not match the installed model release.")
+    return {"evaluation": {"protocol": report["protocol"]}, "metrics": [], "report": report}

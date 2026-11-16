@@ -1,0 +1,10 @@
+{
+  "DrugComb": {
+    "source_rows": 63468,
+    "eligible_rows": 48694,
+    "excluded_drugs": 14702,
+    "excluded_cells_after_drug_filter": 72,
+    "excluded_scores_after_feature_filter": 0,
+    "pairs": 1430
+  }
+}

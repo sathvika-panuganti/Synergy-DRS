@@ -1,9 +1,7 @@
 const $ = (selector) => document.querySelector(selector);
-// Live Server uses a separate port from Flask; Flask serves the API on 5000.
-const API = location.port && location.port !== '5000' ? 'http://127.0.0.1:5000/api' : '/api';
-const FINAL_FAMILY = 'DRS';
-const FAMILY_COLORS = {Structure: '#8797a5', DS: '#20a68a', [FINAL_FAMILY]: '#b4530a'};
-const FAMILY_ORDER = ['Structure', 'DS', FINAL_FAMILY];
+const API = '/api';
+const FAMILY_COLORS = {Structure: '#789575', DS: '#A8B99A', DRS: '#D18A43'};
+const FAMILY_ORDER = ['Structure', 'DS', 'DRS'];
 
 let suggestions = [];
 let recommendations = {synergistic: [], not_synergistic: []};
@@ -25,7 +23,6 @@ document.documentElement.dataset.theme = localStorage.getItem('synergy-theme') |
 /* ------------------------------------------------------------------ */
 
 async function loadOptions() {
-  const select = $('#cell-line');
   const apply = data => {
     suggestions = data.suggestions || [];
     recommendations = data.recommendations || recommendations;
@@ -36,16 +33,11 @@ async function loadOptions() {
     const response = await fetch(`${API}/options`);
     if (!response.ok) throw new Error('Options API is unavailable');
     apply(await response.json());
-  } catch (apiError) {
-    // Keep the cell-line selector usable when opened through a static server.
-    try {
-      const response = await fetch('/assets/data/options.json');
-      if (!response.ok) throw new Error('Local options file could not be loaded');
-      apply(await response.json());
-    } catch (fallbackError) {
-      select.innerHTML = '<option value="">Could not load cell lines — start Flask or use the project frontend path</option>';
-      throw fallbackError;
-    }
+  } catch (error) {
+    $('#cell-line').innerHTML = '<option value="">Could not load cell lines</option>';
+    $('#explorer-cell-line').innerHTML = '<option value="">Could not load cell lines</option>';
+    updateExplorerStatus('Could not load supported cell lines. Reload the page to try again.', true);
+    throw error;
   }
   bindSuggestions('drug1', 'suggestions1');
   bindSuggestions('drug2', 'suggestions2');
@@ -54,8 +46,12 @@ async function loadOptions() {
 }
 
 function fillCellLines(cellLines) {
-  $('#cell-line').innerHTML = '<option value="">Choose a cell line</option>' +
+  const options = '<option value="">Choose a cell line</option>' +
     cellLines.map(name => `<option>${escapeHtml(name)}</option>`).join('');
+  $('#cell-line').innerHTML = options;
+  $('#explorer-cell-line').innerHTML = options;
+  $('#explorer-form button[type="submit"]').disabled = false;
+  $('#model-ready').hidden = false;
 }
 
 function bindSuggestions(inputId, boxId) {
@@ -116,6 +112,65 @@ function bindRecommendations() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Combination Explorer                                                */
+/* ------------------------------------------------------------------ */
+
+function updateExplorerStatus(message, isError = false) {
+  const status = $('#explorer-status');
+  status.hidden = false;
+  status.classList.toggle('error', isError);
+  status.textContent = message;
+}
+
+$('#explorer-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const cell = $('#explorer-cell-line');
+  const limit = $('#explorer-limit');
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+
+  const payload = {cell_line: cell.value, limit: Number(limit.value)};
+  const results = $('#explorer-results');
+  const rows = $('#explorer-rows');
+  results.hidden = true;
+  rows.replaceChildren();
+  updateExplorerStatus('Scoring supported drug pairs…');
+  for (const control of [cell, limit, button]) control.disabled = true;
+
+  try {
+    const response = await fetch(`${API}/rank-combinations`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => {
+      throw new Error(`The server returned an unreadable response (HTTP ${response.status}).`);
+    });
+    if (!response.ok) throw new Error(data.error || 'Could not generate rankings.');
+    if (!data.results?.length) {
+      updateExplorerStatus('No supported drug pairs were found for this cell line.');
+      return;
+    }
+    rows.innerHTML = data.results.map(pair => `<tr>
+        <td>${escapeHtml(pair.rank)}</td>
+        <td class="explorer-drug">${escapeHtml(pair.drug_1)}</td>
+        <td class="explorer-drug">${escapeHtml(pair.drug_2)}</td>
+        <td>${display(pair.predicted_synergy)}</td>
+        <td><span class="explorer-badge ${pair.observed_in_data ? 'explorer-observed' : ''}">${pair.observed_in_data ? 'Observed' : 'Not observed'}</span></td>
+      </tr>`).join('');
+    $('#explorer-context').textContent = `Showing ${data.returned_pairs} of ${data.total_pairs.toLocaleString()} pairs for ${data.cell_line}.`;
+    $('#explorer-status').hidden = true;
+    results.hidden = false;
+    $('#explorer-context').focus();
+  } catch (error) {
+    updateExplorerStatus(error.message, true);
+  } finally {
+    for (const control of [cell, limit, button]) control.disabled = false;
+  }
+});
+
+/* ------------------------------------------------------------------ */
 /* Prediction                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -150,11 +205,14 @@ $('#predict-form').addEventListener('submit', async event => {
 });
 
 function renderPrediction(result, data) {
-  const synergistic = Number(data.score) > 10;
+  const synergistic = data.classification === 'SYNERGISTIC REACTION';
   const usedNameLookup = data.drug1_resolved || data.drug2_resolved;
   const families = data.family_scores || [];
+  const geneImportance = data.drs_gene_importance || [];
+  const warnings = (data.warnings || []).map(warning =>
+    `<p class="notice">${escapeHtml(warning)}</p>`).join('');
   const cards = families.map(item => `
-    <div class="model-score ${item.final ? 'final' : ''}" style="--family-color:${FAMILY_COLORS[item.family] || '#267f73'}">
+    <div class="model-score ${item.final ? 'final' : ''}" style="--family-color:${FAMILY_COLORS[item.family] || 'var(--accent)'}">
       <span class="model-score-name">${escapeHtml(item.family)}${item.final ? '<em>FINAL MODEL</em>' : ''}</span>
       <b>${display(item.score)}</b>
     </div>`).join('');
@@ -163,7 +221,7 @@ function renderPrediction(result, data) {
       <div>
         <span class="eyebrow">FINAL PREDICTED SYNERGY SCORE</span>
         <div class="result-score">${display(data.score)}</div>
-        <span class="result-unit">${escapeHtml(data.selected_model || 'XGBoost · DRS')}</span>
+        <span class="result-unit">${escapeHtml(data.selected_model || data.model)}</span>
       </div>
       <span class="classification ${synergistic ? 'positive' : 'negative'}">${escapeHtml(data.classification)}</span>
     </div>
@@ -172,6 +230,9 @@ function renderPrediction(result, data) {
       <span><b>Drug 2</b>${escapeHtml(shorten(data.drug2_input || data.drug2_smiles, 40))}</span>
       <span><b>Cell line</b>${escapeHtml(data.cell_line)}</span>
     </div>
+    ${data.cell_encoding === 'pca' ? `<p class="result-model">Cell line represented using
+      ${escapeHtml(data.cell_encoding_width)} biological PCA components from cell-line profiles.</p>` : ''}
+    ${warnings}
     <div class="model-comparison">
       <span class="eyebrow">FEATURE-FAMILY MODEL SCORES FOR THIS COMBINATION</span>
       ${families.length ? `<div class="model-score-grid">${cards}</div>`
@@ -179,8 +240,34 @@ function renderPrediction(result, data) {
            per-family scores. Stop it and run <code>python backend/app.py</code> again to see the
            Structure, DS and DRS comparison.</p>`}
     </div>
-    ${usedNameLookup ? '<small class="result-model">Drug name resolved to a molecular structure through PubChem.</small><br>' : ''}
-    <small class="result-model">The final score comes from the Drug Resistance Signature (DRS) model, the paper\u2019s method.</small>`;
+    ${geneImportance.length ? renderDrsImportance(geneImportance) : ''}
+    ${usedNameLookup ? '<small class="result-model">Drug name resolved to a molecular structure through PubChem.</small>' : ''}`;
+}
+
+function renderDrsImportance(genes) {
+  const rows = genes.map(gene => `
+    <tr>
+      <td>${escapeHtml(gene.rank)}</td>
+      <th scope="row">${escapeHtml(gene.gene)}</th>
+      <td>${Number(gene.importance).toFixed(6)}</td>
+      <td>${Number(gene.drug1_importance).toFixed(6)}</td>
+      <td>${Number(gene.drug2_importance).toFixed(6)}</td>
+    </tr>`).join('');
+  return `
+    <details class="result-extra">
+      <summary>Top ${genes.length} DRS gene features</summary>
+      <p>These model-wide importance scores are shared across predictions. The two slots follow
+        the model’s canonical SMILES order. Gene labels are placeholders for DRS feature positions.</p>
+      <div class="table-wrap drs-importance">
+        <table aria-label="Ranked DRS feature importance">
+          <thead><tr>
+            <th scope="col">Rank</th><th scope="col">Gene feature</th>
+            <th scope="col">Mean importance</th><th scope="col">Slot 1</th><th scope="col">Slot 2</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </details>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -199,119 +286,87 @@ function axisTicks(minimum, maximum, toY, left, right, count = 5) {
   }).join('');
 }
 
-function legend(entries, x, y) {
+function legend(entries, x, y, width) {
+  const slot = Math.min(112, width / entries.length);
+  const start = x + (width - slot * entries.length) / 2;
   return entries.map(([name, color], index) =>
-    `<g transform="translate(${x + index * 150} ${y})"><rect width="11" height="11" rx="2" fill="${color}"/><text x="17" y="10" class="chart-label-small">${escapeHtml(name)}</text></g>`).join('');
+    `<g transform="translate(${start + index * slot} ${y})"><rect width="9" height="9" rx="1" fill="${color}"/><text x="13" y="8" class="chart-label-small">${escapeHtml(name)}</text></g>`).join('');
+}
+
+function watchChartWidths(charts) {
+  if (typeof ResizeObserver === 'undefined') return;
+  const widths = new Map();
+  const observer = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) {
+      const width = Math.floor(contentRect.width);
+      if (width > 0 && width !== widths.get(target)) {
+        widths.set(target, width);
+        charts.get(target)();
+      }
+    }
+  });
+  for (const target of charts.keys()) {
+    widths.set(target, target.clientWidth);
+    observer.observe(target);
+  }
 }
 
 /* ------------------------------------------------------------------ */
 /* Evaluation dashboard                                                */
 /* ------------------------------------------------------------------ */
 
-function normaliseReportRow(row) {
-  const rmse = Number(row.RMSE);
+function normaliseReportRow(row, report) {
   return {
     dataset: row.dataset,
     feature_family: row.feature_family,
     model: row.model,
-    final: row.feature_family === FINAL_FAMILY,
-    mse_mean: Number.isFinite(Number(row.MSE)) ? Number(row.MSE) : (Number.isFinite(rmse) ? rmse * rmse : null),
-    rmse_mean: rmse,
-    mae_mean: Number(row.MAE),
-    r2_mean: Number(row.R2),
-    pearson_mean: Number(row.Pearson),
-    spearman_mean: Number(row.Spearman),
+    final: row.dataset === 'DrugComb' && row.model === report.final_model &&
+      row.feature_family === report.final_family,
+    mse_mean: row.MSE,
+    rmse_mean: row.RMSE,
+    mae_mean: row.MAE,
+    r2_mean: row.R2,
+    pearson_mean: row.Pearson,
+    spearman_mean: row.Spearman,
     n_features: row.n_features,
   };
 }
 
-function mergeRows(data) {
-  const reportRows = (data.report?.metrics || []).map(normaliseReportRow);
-  // XGBoost numbers all come from the signature-model run so every XGBoost row
-  // shares one pipeline; the other algorithms stay from the earlier comparison.
-  const legacy = (data.metrics || [])
-    .filter(row => !(reportRows.length && row.model === 'XGBoost'))
-    .map(row => ({...row, final: false}));
-  return [...reportRows, ...legacy];
-}
-
 async function loadMetrics() {
-  let data;
-  try {
-    const response = await fetch(`${API}/dashboard`);
-    if (!response.ok) throw new Error('Dashboard API unavailable');
-    data = await response.json();
-  } catch (apiError) {
-    // The evaluation report is bundled so Live Server can display it too.
-    const [metrics, report] = await Promise.all([
-      fetch('/assets/data/metrics.json').then(response => response.ok ? response.json() : null),
-      fetch('/assets/data/model_report.json').then(response => response.ok ? response.json() : null).catch(() => null),
-    ]);
-    if (!metrics) throw new Error('Could not load the evaluation report');
-    data = {...metrics, report};
-  }
-
-  const rows = mergeRows(data);
-  const report = data.report;
-  renderSummaryCard(rows, data, report);
-  renderComparisonTable(rows, data);
+  const response = await fetch(`${API}/dashboard`);
+  if (!response.ok) throw new Error('Dashboard API unavailable');
+  const {report} = await response.json();
+  const rows = (report?.metrics || []).map(row => normaliseReportRow(row, report));
+  renderSummaryCard(rows, report);
+  renderComparisonTable(rows);
   if (report) renderResearchFigures(report);
   else document.querySelector('.figure-grid')?.remove();
 }
 
-function renderSummaryCard(rows, data, report) {
-  const finalRows = rows.filter(row => row.final);
-  if (!finalRows.length) {
-    // Say what is actually missing instead of printing "0 datasets" and "N/A".
-    $('#best-card').innerHTML = `<div class="best-icon">≋</div><div>
-        <span class="eyebrow">DRS MODEL REPORT NOT LOADED</span>
-        <h3>Showing the earlier feature-family comparison only</h3>
-        <small>The DRS model report was not returned by the server. Train the model with
-        <code>python backend/services/combined_feature_training.py</code> and restart Flask, so
-        <code>frontend/data/model_report.json</code> is served by <code>/api/dashboard</code>.
-        ${escapeHtml(data.evaluation?.limitations || '')}</small>
-      </div>`;
+function renderSummaryCard(rows, report) {
+  const selected = rows.find(row => row.final);
+  if (!selected) {
+    $('#best-card').textContent = 'The model evaluation report is unavailable.';
     return;
   }
-  const byDataset = new Map();
-  rows.filter(row => row.model === 'XGBoost').forEach(row => {
-    if (!byDataset.has(row.dataset)) byDataset.set(row.dataset, {});
-    byDataset.get(row.dataset)[row.feature_family] = row;
-  });
-  let drsWins = 0, compared = 0;
-  for (const group of byDataset.values()) {
-    const values = FAMILY_ORDER.map(family => group[family]?.rmse_mean).filter(Number.isFinite);
-    if (values.length !== FAMILY_ORDER.length) continue;
-    compared += 1;
-    if (group[FINAL_FAMILY].rmse_mean <= Math.min(...values)) drsWins += 1;
-  }
-  const meanR2 = finalRows.length
-    ? finalRows.reduce((total, row) => total + (Number(row.r2_mean) || 0), 0) / finalRows.length : NaN;
-  const share = report ? Object.values(report.diagnostics || {})
-    .map(entry => {
-      // The trainer reports the DRS gain split across the drug-1 and drug-2
-      // halves, so add them back together for the headline share.
-      const byGroup = entry.importance?.group_share || {};
-      const signature = Object.entries(byGroup)
-        .filter(([name]) => name.endsWith('signature'))
-        .reduce((total, [, value]) => total + value, 0);
-      return signature || undefined;
-    }).filter(Number.isFinite) : [];
-  const meanDrsShare = share.length ? share.reduce((a, b) => a + b, 0) / share.length : NaN;
+  const comparisons = (report.paired_rmse || [])
+    .filter(row => row.dataset === 'DrugComb' && row.model === selected.model)
+    .map(row => `DRS vs. ${escapeHtml(row.baseline)} ${display(row.delta_rmse)}
+      (95% CI ${display(row.ci_low)} to ${display(row.ci_high)})`);
   $('#best-card').innerHTML = `<div class="best-icon">≋</div><div>
-      <span class="eyebrow">FINAL MODEL · XGBOOST ON DRS</span>
-      <h3>${finalRows.length} dataset models · mean held-out R² ${Number.isFinite(meanR2) ? meanR2.toFixed(3) : 'N/A'}</h3>
-      <small>Lowest RMSE of the three feature families in ${drsWins} of ${compared} datasets.
-      ${Number.isFinite(meanDrsShare) ? `The two drug signature blocks carry ${(meanDrsShare * 100).toFixed(0)}% of the model's gain-based importance on average. ` : ''}
-      ${escapeHtml(report?.protocol || data.evaluation?.protocol || '')} ${escapeHtml(data.evaluation?.limitations || '')}</small>
+      <span class="eyebrow">SERVING MODEL · ${escapeHtml(selected.model)} / ${escapeHtml(selected.feature_family)}</span>
+      <h3>DrugComb held-out RMSE ${display(selected.rmse_mean)}</h3>
+      ${comparisons.length ? `<small>Paired RMSE differences. ${comparisons.join(' · ')}</small><br>` : ''}
+      <small>${escapeHtml(report.protocol)} ${escapeHtml(report.notes)}</small>
     </div>`;
 }
 
-function renderComparisonTable(rows, data) {
+function renderComparisonTable(rows) {
   const datasets = [...new Set(rows.map(row => row.dataset))].sort();
   const models = [...new Set(rows.map(row => row.model))].sort();
   $('#dataset-filter').innerHTML = '<option value="all">All datasets</option>' +
     datasets.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+  if (datasets.includes('DrugComb')) $('#dataset-filter').value = 'DrugComb';
   $('#model-filter').innerHTML = '<option value="all">All models</option>' +
     models.map(name => `<option value="${escapeHtml(name)}" ${name === 'XGBoost' ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
 
@@ -319,8 +374,7 @@ function renderComparisonTable(rows, data) {
     const index = FAMILY_ORDER.indexOf(family);
     return index === -1 ? FAMILY_ORDER.length : index;
   };
-  const draw = () => {
-    // Fall back to "all" so the table still fills if a selector has no value yet.
+  const draw = (refreshTable = true) => {
     const dataset = $('#dataset-filter').value || 'all', model = $('#model-filter').value || 'all';
     const metric = $('#metric-filter').value || 'rmse_mean';
     const selected = rows
@@ -328,14 +382,16 @@ function renderComparisonTable(rows, data) {
       .sort((a, b) => a.dataset.localeCompare(b.dataset) || a.model.localeCompare(b.model) ||
         familyRank(a.feature_family) - familyRank(b.feature_family));
 
-    $('#metrics-body').innerHTML = selected.map(row => `<tr class="${row.final ? 'final-row' : ''}">
+    if (refreshTable) {
+      $('#metrics-body').innerHTML = selected.map(row => `<tr class="${row.final ? 'final-row' : ''}">
         <td>${escapeHtml(row.dataset)}</td>
         <td>${escapeHtml(row.feature_family)}${row.final ? ' <span class="tag final">final model</span>' : ''}</td>
         <td>${escapeHtml(row.model)}</td>
         <td>${display(row.mse_mean)}</td><td>${display(row.rmse_mean)}</td><td>${display(row.mae_mean)}</td>
         <td>${display(row.r2_mean)}</td><td>${display(row.pearson_mean)}</td><td>${display(row.spearman_mean)}</td>
       </tr>`).join('') || '<tr><td colspan="9">No recorded evaluation metrics found for this selection.</td></tr>';
-    $('#row-count').textContent = `(${selected.length})`;
+      $('#row-count').textContent = `(${selected.length})`;
+    }
 
     $('#comparison-chart').hidden = dataset === 'all';
     $('#chart-note').hidden = dataset !== 'all';
@@ -344,12 +400,18 @@ function renderComparisonTable(rows, data) {
       $('#comparison-chart').innerHTML = '';
       return;
     }
-    const values = selected.map(row => Number(row[metric])).filter(Number.isFinite);
+    const values = selected.map(row => row[metric]).filter(Number.isFinite);
     if (!values.length) {
       $('#comparison-chart').innerHTML = '<p class="notice">No values available for this metric.</p>';
       return;
     }
-    const width = 1150, height = 320, left = 70, right = 20, top = 16, bottom = 112;
+    const width = $('#comparison-chart').clientWidth || 900;
+    const metricLabel = $('#metric-filter').selectedOptions[0]?.textContent || metric;
+    if (width < 660) {
+      drawCompactComparison(width, selected, values, metric, metricLabel, dataset);
+      return;
+    }
+    const height = 346, left = 103, right = 34, top = 27, bottom = 77;
     const plotWidth = width - left - right, plotHeight = height - top - bottom;
     let minimum = Math.min(0, ...values), maximum = Math.max(0, ...values);
     if (minimum === maximum) maximum = minimum + 1;
@@ -357,15 +419,15 @@ function renderComparisonTable(rows, data) {
     const zeroY = toY(0);
     const slot = plotWidth / selected.length, barWidth = Math.min(46, slot * 0.64);
     const bars = selected.map((row, index) => {
-      const value = Number(row[metric]);
+      const value = row[metric];
       if (!Number.isFinite(value)) return '';
       const x = left + slot * index + (slot - barWidth) / 2, valueY = toY(value);
       const label = `${row.model} · ${row.feature_family}`;
       return `<g><title>${escapeHtml(`${label}: ${value.toFixed(4)}`)}</title>
-        <rect x="${x}" y="${Math.min(zeroY, valueY)}" width="${barWidth}" height="${Math.max(1, Math.abs(zeroY - valueY))}" rx="4" fill="${FAMILY_COLORS[row.feature_family] || '#267f73'}" ${row.final ? 'stroke="#1f2937" stroke-width="1.5"' : ''}/>
-        <text transform="translate(${x + barWidth / 2},${height - bottom + 18}) rotate(-38)" text-anchor="end" class="chart-label">${escapeHtml(label)}</text></g>`;
+        <rect x="${x}" y="${Math.min(zeroY, valueY)}" width="${barWidth}" height="${Math.max(1, Math.abs(zeroY - valueY))}" rx="4" fill="${FAMILY_COLORS[row.feature_family] || 'var(--accent)'}" ${row.final ? 'stroke="var(--text)" stroke-width="1.5"' : ''}/>
+        ${selected.length <= 6 ? `<text x="${x + barWidth / 2}" y="${Math.min(zeroY, valueY) - 7}" text-anchor="middle" class="chart-value">${value.toFixed(2)}</text>` : ''}
+        <text transform="translate(${x + barWidth / 2},${height - bottom + 16}) rotate(-24)" text-anchor="end" class="chart-label">${escapeHtml(label)}</text></g>`;
     }).join('');
-    const metricLabel = $('#metric-filter').selectedOptions[0]?.textContent || metric;
     $('#comparison-chart').innerHTML = svg(width, height, `${metricLabel} scores for ${dataset}`,
       `<text transform="translate(16 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">${escapeHtml(metricLabel)}</text>
        ${axisTicks(minimum, maximum, toY, left, width - right)}${bars}`);
@@ -374,6 +436,38 @@ function renderComparisonTable(rows, data) {
   $('#model-filter').addEventListener('change', draw);
   $('#metric-filter').addEventListener('change', draw);
   draw();
+  watchChartWidths(new Map([[$('#comparison-chart'), () => draw(false)]]));
+}
+
+function drawCompactComparison(width, selected, values, metric, metricLabel, dataset) {
+  const left = 91, right = 20, top = 8, rowHeight = 34, bottom = 42;
+  const height = top + selected.length * rowHeight + bottom;
+  const plotHeight = height - top - bottom;
+  const minimum = Math.min(0, ...values);
+  const maximum = Math.max(0, ...values) || (minimum === 0 ? 1 : 0);
+  const toX = value => left + (value - minimum) / (maximum - minimum) * (width - left - right);
+  const zeroX = toX(0);
+  const ticks = Array.from({length: 4}, (unused, index) => {
+    const value = minimum + (maximum - minimum) * index / 3;
+    const x = toX(value);
+    return `<line x1="${x}" y1="${top}" x2="${x}" y2="${top + plotHeight}" class="chart-gridline"/>
+      <text x="${x}" y="${top + plotHeight + 16}" text-anchor="middle" class="chart-tick">${Number(value.toPrecision(3))}</text>`;
+  }).join('');
+  const bars = selected.map((row, index) => {
+    const value = row[metric];
+    if (!Number.isFinite(value)) return '';
+    const x = toX(value), y = top + index * rowHeight + rowHeight / 2;
+    const label = `${row.model} · ${row.feature_family}`;
+    return `<g><title>${escapeHtml(`${label}: ${value.toFixed(4)}`)}</title>
+      <rect x="${Math.min(zeroX, x)}" y="${y - 7}" width="${Math.max(1, Math.abs(zeroX - x))}" height="14" rx="3" fill="${FAMILY_COLORS[row.feature_family] || 'var(--accent)'}" ${row.final ? 'stroke="var(--text)" stroke-width="1.5"' : ''}/>
+      <text x="${left - 8}" y="${y - 1}" text-anchor="end" class="chart-label">
+        <tspan x="${left - 8}">${escapeHtml(row.model)}</tspan>
+        <tspan x="${left - 8}" dy="12">${escapeHtml(row.feature_family)}</tspan>
+      </text></g>`;
+  }).join('');
+  $('#comparison-chart').innerHTML = svg(width, height, `${metricLabel} scores for ${dataset}`,
+    `${ticks}${bars}
+    <text x="${(left + width - right) / 2}" y="${height - 6}" text-anchor="middle" class="chart-axis-title">${escapeHtml(metricLabel)}</text>`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -393,17 +487,26 @@ function renderResearchFigures(report) {
   select.addEventListener('change', draw);
   draw();
   drawDatasetChart(report);
+  const selectedDataset = () => select.value || datasets[0];
+  watchChartWidths(new Map([
+    [$('#family-chart'), () => drawFamilyChart(report, selectedDataset())],
+    [$('#scatter-chart'), () => drawScatter(report, selectedDataset())],
+    [$('#residual-chart'), () => drawResiduals(report, selectedDataset())],
+    [$('#dataset-chart'), () => drawDatasetChart(report)],
+  ]));
 }
 
 function drawFamilyChart(report, dataset) {
   const rows = FAMILY_ORDER
-    .map(family => report.metrics.find(row => row.dataset === dataset && row.feature_family === family))
+    .map(family => report.metrics.find(row => row.dataset === dataset && row.model === 'XGBoost' && row.feature_family === family))
     .filter(Boolean);
   if (!rows.length) return;
   const metrics = [['MAE', row => row.MAE], ['RMSE', row => row.RMSE], ['R²', row => row.R2]];
-  const width = 760, height = 330, left = 62, right = 16, top = 20, bottom = 74;
+  const width = $('#family-chart').clientWidth || 480;
+  const height = 260, left = 8, right = 8, top = width < 300 ? 46 : 20, bottom = 65;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const panelWidth = plotWidth / metrics.length;
+  const panelGap = width < 360 ? 6 : 18;
   let body = '';
   metrics.forEach(([name, read], panelIndex) => {
     const values = rows.map(read).map(Number).filter(Number.isFinite);
@@ -411,21 +514,23 @@ function drawFamilyChart(report, dataset) {
     const minimum = Math.min(0, ...values);
     const panelLeft = left + panelWidth * panelIndex;
     const toY = value => top + (maximum - value) / (maximum - minimum) * plotHeight;
-    const slot = (panelWidth - 24) / rows.length, barWidth = Math.min(34, slot * 0.7);
-    body += `<text x="${panelLeft + panelWidth / 2 - 12}" y="${height - bottom + 34}" text-anchor="middle" class="chart-axis-title">${escapeHtml(name)}</text>`;
-    body += `<line x1="${panelLeft}" y1="${toY(Math.max(0, minimum))}" x2="${panelLeft + panelWidth - 24}" y2="${toY(Math.max(0, minimum))}" class="chart-axis"/>`;
+    const panelPlotWidth = panelWidth - panelGap, zeroY = toY(0);
+    const slot = panelPlotWidth / rows.length, barWidth = Math.min(34, slot * 0.7);
+    body += `<text x="${panelLeft + panelPlotWidth / 2}" y="${height - bottom + 24}" text-anchor="middle" class="chart-axis-title">${escapeHtml(name)}</text>`;
+    body += `<line x1="${panelLeft}" y1="${zeroY}" x2="${panelLeft + panelPlotWidth}" y2="${zeroY}" class="chart-axis"/>`;
     rows.forEach((row, index) => {
       const value = Number(read(row));
       if (!Number.isFinite(value)) return;
       const x = panelLeft + slot * index + (slot - barWidth) / 2;
-      const valueY = toY(value), zeroY = toY(0);
+      const valueY = toY(value);
+      const labelY = width < 300 ? top - 6 - 13 * index : Math.min(zeroY, valueY) - 5;
       body += `<g><title>${escapeHtml(`${row.feature_family} ${name}: ${value.toFixed(4)}`)}</title>
         <rect x="${x}" y="${Math.min(zeroY, valueY)}" width="${barWidth}" height="${Math.max(1, Math.abs(zeroY - valueY))}" rx="3" fill="${FAMILY_COLORS[row.feature_family]}"/>
-        <text x="${x + barWidth / 2}" y="${Math.min(zeroY, valueY) - 5}" text-anchor="middle" class="chart-value">${value.toFixed(2)}</text></g>`;
+        <text x="${x + barWidth / 2}" y="${labelY}" text-anchor="middle" class="chart-value">${value.toFixed(2)}</text></g>`;
     });
   });
   $('#family-chart').innerHTML = svg(width, height, `Feature family comparison for ${dataset}`,
-    `${body}${legend(FAMILY_ORDER.map(family => [family, FAMILY_COLORS[family]]), left - 40, height - 22)}`);
+    `${body}${legend(FAMILY_ORDER.map(family => [family, FAMILY_COLORS[family]]), left, height - 20, plotWidth)}`);
 }
 
 function drawScatter(report, dataset) {
@@ -434,7 +539,8 @@ function drawScatter(report, dataset) {
     $('#scatter-chart').innerHTML = '<p class="notice">No held-out predictions recorded.</p>';
     return;
   }
-  const width = 760, height = 360, left = 64, right = 20, top = 20, bottom = 56;
+  const width = $('#scatter-chart').clientWidth || 480;
+  const height = 302, left = 60, right = 22, top = 38, bottom = 55;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const all = points.flat();
   let minimum = Math.min(...all), maximum = Math.max(...all);
@@ -443,7 +549,7 @@ function drawScatter(report, dataset) {
   const toX = value => left + (value - minimum) / (maximum - minimum) * plotWidth;
   const toY = value => top + (maximum - value) / (maximum - minimum) * plotHeight;
   const dots = points.map(([actual, predicted]) =>
-    `<circle cx="${toX(actual).toFixed(1)}" cy="${toY(predicted).toFixed(1)}" r="2.4" fill="${FAMILY_COLORS[FINAL_FAMILY]}" fill-opacity="0.38"/>`).join('');
+    `<circle cx="${toX(actual).toFixed(1)}" cy="${toY(predicted).toFixed(1)}" r="2.4" fill="${FAMILY_COLORS[report.diagnostics[dataset].family]}" fill-opacity="0.38"/>`).join('');
   const xTicks = Array.from({length: 5}, (unused, index) => {
     const value = minimum + (maximum - minimum) * index / 4;
     return `<text x="${toX(value)}" y="${height - bottom + 20}" text-anchor="middle" class="chart-tick">${Number(value.toPrecision(3))}</text>`;
@@ -454,7 +560,10 @@ function drawScatter(report, dataset) {
      ${dots}${xTicks}
      <text x="${left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Actual synergy score</text>
      <text transform="translate(14 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Predicted synergy score</text>
-     <text x="${width - right - 6}" y="${top + 14}" text-anchor="end" class="chart-label-small">${points.length} held-out pairs · dashed line = ideal</text>`);
+     ${width >= 440
+       ? `<text x="${width - right}" y="19" text-anchor="end" class="chart-label-small">${points.length} held-out observations · dashed line = ideal</text>`
+       : `<text x="${left}" y="12" class="chart-label-small">${points.length} held-out observations</text>
+          <text x="${left}" y="26" class="chart-label-small">Dashed line shows ideal agreement</text>`}`);
 }
 
 function drawResiduals(report, dataset) {
@@ -464,15 +573,16 @@ function drawResiduals(report, dataset) {
     return;
   }
   const {counts, edges, mean, std} = residuals;
-  const width = 760, height = 330, left = 64, right = 20, top = 20, bottom = 60;
+  const width = $('#residual-chart').clientWidth || 900;
+  const height = 310, left = 57, right = 22, top = 28, bottom = 54;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const maximum = Math.max(...counts) || 1;
   const toY = value => top + (maximum - value) / maximum * plotHeight;
   const toX = value => left + (value - edges[0]) / (edges[edges.length - 1] - edges[0]) * plotWidth;
   const barWidth = plotWidth / counts.length;
   const bars = counts.map((count, index) =>
-    `<g><title>${escapeHtml(`${edges[index].toFixed(2)} to ${edges[index + 1].toFixed(2)}: ${count} pairs`)}</title>
-      <rect x="${(left + barWidth * index).toFixed(1)}" y="${toY(count).toFixed(1)}" width="${(barWidth - 1).toFixed(1)}" height="${(plotHeight + top - toY(count)).toFixed(1)}" fill="${FAMILY_COLORS[FINAL_FAMILY]}" fill-opacity="0.75"/></g>`).join('');
+    `<g><title>${escapeHtml(`${edges[index].toFixed(2)} to ${edges[index + 1].toFixed(2)}: ${count} observations`)}</title>
+      <rect x="${(left + barWidth * index).toFixed(1)}" y="${toY(count).toFixed(1)}" width="${(barWidth - 1).toFixed(1)}" height="${(plotHeight + top - toY(count)).toFixed(1)}" fill="${FAMILY_COLORS[report.diagnostics[dataset].family]}" fill-opacity="0.75"/></g>`).join('');
   const zeroX = toX(0);
   const xTicks = Array.from({length: 5}, (unused, index) => {
     const value = edges[0] + (edges[edges.length - 1] - edges[0]) * index / 4;
@@ -482,37 +592,45 @@ function drawResiduals(report, dataset) {
     `${axisTicks(0, maximum, toY, left, width - right)}${bars}
      <line x1="${zeroX}" y1="${top}" x2="${zeroX}" y2="${top + plotHeight}" class="chart-reference"/>
      ${xTicks}
-     <text x="${left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Prediction error (predicted − actual)</text>
-     <text transform="translate(14 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Held-out pairs</text>
-     <text x="${width - right - 6}" y="${top + 14}" text-anchor="end" class="chart-label-small">mean ${mean.toFixed(2)} · SD ${std.toFixed(2)}</text>`);
+     <text x="${width < 300 ? width / 2 : left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Prediction error (predicted − actual)</text>
+     <text transform="translate(14 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Held-out observations</text>
+     <text x="${width - right}" y="14" text-anchor="end" class="chart-label-small">Mean ${mean.toFixed(2)} · SD ${std.toFixed(2)}</text>`);
 }
 
 function drawDatasetChart(report) {
-  const datasets = [...new Set(report.metrics.map(row => row.dataset))];
-  const width = 1100, height = 340, left = 64, right = 20, top = 26, bottom = 74;
+  const datasets = [...new Set(report.metrics.map(row => row.dataset))]
+    .sort((a, b) => Number(b === 'DrugComb') - Number(a === 'DrugComb') || a.localeCompare(b));
+  const width = $('#dataset-chart').clientWidth || 900;
+  const compact = width < 590;
+  const height = 344, left = 61, right = 28, top = 26, bottom = compact ? 99 : 81;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const values = report.metrics.map(row => Number(row.R2)).filter(Number.isFinite);
   const maximum = Math.max(0.05, ...values) * 1.18;
   const minimum = Math.min(0, ...values);
   const toY = value => top + (maximum - value) / (maximum - minimum) * plotHeight;
-  const slot = plotWidth / datasets.length, barWidth = Math.min(28, (slot - 16) / FAMILY_ORDER.length);
+  const slot = plotWidth / datasets.length, barWidth = Math.min(28, slot * 0.76 / FAMILY_ORDER.length);
   let body = '';
   datasets.forEach((dataset, datasetIndex) => {
     const base = left + slot * datasetIndex + (slot - barWidth * FAMILY_ORDER.length) / 2;
     FAMILY_ORDER.forEach((family, familyIndex) => {
-      const row = report.metrics.find(item => item.dataset === dataset && item.feature_family === family);
+      const row = report.metrics.find(item => item.dataset === dataset && item.model === 'XGBoost' && item.feature_family === family);
       const value = Number(row?.R2);
       if (!Number.isFinite(value)) return;
       const x = base + barWidth * familyIndex, valueY = toY(value), zeroY = toY(0);
       body += `<g><title>${escapeHtml(`${dataset} · ${family}: R² ${value.toFixed(4)}`)}</title>
-        <rect x="${x}" y="${Math.min(zeroY, valueY)}" width="${barWidth - 2}" height="${Math.max(1, Math.abs(zeroY - valueY))}" rx="3" fill="${FAMILY_COLORS[family]}"/></g>`;
+        <rect x="${x}" y="${Math.min(zeroY, valueY)}" width="${barWidth - 2}" height="${Math.max(1, Math.abs(zeroY - valueY))}" rx="3" fill="${FAMILY_COLORS[family]}"/>
+        ${barWidth >= 24 ? `<text x="${x + (barWidth - 2) / 2}" y="${Math.min(zeroY, valueY) - 6}" text-anchor="middle" class="chart-value">${value.toFixed(2)}</text>` : ''}</g>`;
     });
-    body += `<text x="${left + slot * datasetIndex + slot / 2}" y="${height - bottom + 22}" text-anchor="middle" class="chart-label-small">${escapeHtml(dataset)}</text>`;
+    const x = left + slot * datasetIndex + slot / 2, y = height - bottom + 16;
+    const labelPosition = compact
+      ? `transform="translate(${x} ${y}) rotate(-46)" text-anchor="end"`
+      : `x="${x}" y="${y}" text-anchor="middle"`;
+    body += `<text ${labelPosition} class="chart-label-small">${escapeHtml(dataset)}</text>`;
   });
   $('#dataset-chart').innerHTML = svg(width, height, 'Held-out R² per feature family across datasets',
     `<text transform="translate(16 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Held-out R²</text>
      ${axisTicks(minimum, maximum, toY, left, width - right)}${body}
-     ${legend(FAMILY_ORDER.map(family => [family, FAMILY_COLORS[family]]), left, height - 16)}`);
+     ${legend(FAMILY_ORDER.map(family => [family, FAMILY_COLORS[family]]), left, height - 16, plotWidth)}`);
 }
 
 Promise.all([loadOptions(), loadMetrics()]).catch(error => {

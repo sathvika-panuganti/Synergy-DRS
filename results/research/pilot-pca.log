@@ -1,0 +1,12 @@
+DrugComb XGBoost Structure repeat=0 fold=0 fit=2.72s variant=paper
+DrugComb XGBoost DS repeat=0 fold=0 fit=11.50s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=0 fit=11.42s variant=paper
+DrugComb LASSO Structure repeat=0 fold=0 fit=3.14s variant=paper
+DrugComb LASSO DS repeat=0 fold=0 fit=2.98s variant=paper
+DrugComb LASSO DRS repeat=0 fold=0 fit=3.13s variant=paper
+DrugComb Random Forest Structure repeat=0 fold=0 fit=20.55s variant=paper
+DrugComb Random Forest DS repeat=0 fold=0 fit=105.14s variant=paper
+DrugComb Random Forest DRS repeat=0 fold=0 fit=117.79s variant=paper
+DrugComb AdaBoost Structure repeat=0 fold=0 fit=56.45s variant=paper
+DrugComb AdaBoost DS repeat=0 fold=0 fit=160.45s variant=paper
+DrugComb AdaBoost DRS repeat=0 fold=0 fit=202.82s variant=paper

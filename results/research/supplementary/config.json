@@ -1,0 +1,62 @@
+{
+  "datasets": [
+    "Almanac",
+    "DrugCombDB",
+    "OncologyScreen",
+    "Oneil"
+  ],
+  "models": [
+    "XGBoost"
+  ],
+  "encoding": "onehot",
+  "repeats": 1,
+  "folds_per_repeat": 5,
+  "seed_start": 42,
+  "jobs": 4,
+  "tune": false,
+  "target_threshold": 10,
+  "inputs": {
+    "datasets/cell_lines/profiles.npz": "c27a784ec7c811e049b49d78741ec1415e072845c5803689f86c56853dc17e81",
+    "datasets/signatures/structure.npz": "79e2e9c8a435876e48f1293c557c7bb736670c6bbe0358712274a54aaf7fa771",
+    "datasets/signatures/DEGWithMASK.npy": "ebad74e9425363b07ca95376bcbfc4142a88d0eaedb81083c5f3ddda44813507",
+    "datasets/signatures/DEGsenWithMASK.npy": "bc6d3f95d3db0d14d7307d03188e38f0771cf0fcf55efc2aa4dc480847ece2ff",
+    "datasets/raw/AlmanacLINCS_PRISM.csv": "842e37e77efc2276720f6ce77a6e2c089c56e3d1ff4c52ab8309854f514a6a26",
+    "datasets/raw/DrugCombDBLINCS_PRISM.csv": "3ff535476a92c58caf68093ebbfaf3e013bd00deb362961be6e2c9f73acab5b6",
+    "datasets/raw/OncologyScreenLINCS_PRISM.csv": "6c10b9ff2436bb94a1c3b9591dc3e9e7619fba0128c7eda4609edc4a70ba15b7",
+    "datasets/raw/OneilLINCS_PRISM.csv": "ecaf0cd317ddc72dd0d84b93d60608cf501ef9c0652d6873cb85aa31b39b40e0"
+  },
+  "xgboost_paper": {
+    "n_estimators": 200,
+    "max_depth": 9,
+    "learning_rate": 0.4,
+    "min_child_weight": 1,
+    "gamma": 0.1
+  },
+  "xgboost_regularized": {
+    "n_estimators": 160,
+    "max_depth": 5,
+    "learning_rate": 0.08,
+    "min_child_weight": 4,
+    "gamma": 0.1,
+    "subsample": 0.85,
+    "colsample_bytree": 0.85
+  },
+  "software": {
+    "numpy": "2.4.4",
+    "pandas": "3.0.2",
+    "sklearn": "1.8.0",
+    "xgboost": "3.2.0",
+    "rdkit": "2026.03.6"
+  },
+  "lasso": "StandardScaler; Lasso(alpha=0.01, max_iter=5000, tol=0.001)",
+  "forest": {
+    "trees": 100,
+    "max_depth": 50,
+    "seed": 42
+  },
+  "adaboost": {
+    "trees": 100,
+    "learning_rate": 0.01,
+    "seed": 42
+  }
+}

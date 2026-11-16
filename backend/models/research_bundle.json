@@ -1,0 +1,7 @@
+{
+  "release_id": "2a109be41377b362",
+  "selected_family": "DRS",
+  "estimator": "XGBoost",
+  "xgboost_variant": "conservative",
+  "sha256": "4df269fe5e99f20f7d72df19b0e3b52eaaf8b348402785c6e7e54b88430deab1"
+}

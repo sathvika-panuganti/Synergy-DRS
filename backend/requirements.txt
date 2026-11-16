@@ -1,10 +1,12 @@
-Flask>=3.0
-Flask-Cors>=4.0
-numpy>=1.26
-pandas>=2.0
-rdkit>=2023.9
-openpyxl>=3.1
-scikit-learn>=1.3
-joblib>=1.3
-xgboost>=2.0
+Flask==3.1.3
+Flask-Cors==6.0.5
+numpy==2.4.4
+pandas==3.0.2
+rdkit==2026.3.6
+scikit-learn==1.8.0
+scipy==1.17.1
+joblib==1.5.3
+threadpoolctl==3.6.0
+xgboost-cpu==3.2.0; sys_platform == "linux" and platform_machine == "x86_64"
+xgboost==3.2.0; sys_platform != "linux" or platform_machine != "x86_64"
 gunicorn>=22.0

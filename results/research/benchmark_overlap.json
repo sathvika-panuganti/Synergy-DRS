@@ -1,0 +1,50 @@
+{
+  "Almanac": {
+    "source_rows": 35512,
+    "eligible_rows": 29251,
+    "excluded_drugs": 6261,
+    "excluded_cells_after_drug_filter": 0,
+    "excluded_scores_after_feature_filter": 0,
+    "pairs": 742,
+    "shared_pair_cell_keys": 25796,
+    "pair_cell_keys": 27760,
+    "unseen_pairs": 22,
+    "unseen_pair_rows": 808
+  },
+  "DrugCombDB": {
+    "source_rows": 17144,
+    "eligible_rows": 17139,
+    "excluded_drugs": 5,
+    "excluded_cells_after_drug_filter": 0,
+    "excluded_scores_after_feature_filter": 0,
+    "pairs": 447,
+    "shared_pair_cell_keys": 15340,
+    "pair_cell_keys": 15744,
+    "unseen_pairs": 2,
+    "unseen_pair_rows": 2
+  },
+  "OncologyScreen": {
+    "source_rows": 1160,
+    "eligible_rows": 1160,
+    "excluded_drugs": 0,
+    "excluded_cells_after_drug_filter": 0,
+    "excluded_scores_after_feature_filter": 0,
+    "pairs": 40,
+    "shared_pair_cell_keys": 1159,
+    "pair_cell_keys": 1160,
+    "unseen_pairs": 0,
+    "unseen_pair_rows": 0
+  },
+  "Oneil": {
+    "source_rows": 2714,
+    "eligible_rows": 2714,
+    "excluded_drugs": 0,
+    "excluded_cells_after_drug_filter": 0,
+    "excluded_scores_after_feature_filter": 0,
+    "pairs": 84,
+    "shared_pair_cell_keys": 2687,
+    "pair_cell_keys": 2688,
+    "unseen_pairs": 0,
+    "unseen_pair_rows": 0
+  }
+}

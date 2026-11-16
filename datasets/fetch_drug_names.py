@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 import joblib
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = ROOT / "backend" / "models" / "combined_drs_structure_xgboost.joblib"
+BUNDLE = ROOT / "backend" / "models" / "research_bundle.joblib"
 OUTPUT = ROOT / "datasets" / "metadata" / "drug_names.json"
 ENDPOINT = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/{}/property/Title/JSON"
 
@@ -38,7 +38,7 @@ def pubchem_title(smiles):
 
 def main():
     if not BUNDLE.exists():
-        raise SystemExit(f"Train the combined model first: {BUNDLE} is missing.")
+        raise SystemExit(f"Export the research release first: {BUNDLE} is missing.")
     drugs = joblib.load(BUNDLE)["supported_drugs"]
     existing = {}
     if OUTPUT.exists():

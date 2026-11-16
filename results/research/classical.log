@@ -1,0 +1,30 @@
+DrugComb LASSO Structure repeat=0 fold=0 fit=9.30s variant=paper
+DrugComb LASSO Structure repeat=0 fold=1 fit=7.32s variant=paper
+DrugComb LASSO Structure repeat=0 fold=2 fit=5.29s variant=paper
+DrugComb LASSO Structure repeat=0 fold=3 fit=10.44s variant=paper
+DrugComb LASSO Structure repeat=0 fold=4 fit=7.91s variant=paper
+DrugComb LASSO DS repeat=0 fold=0 fit=6.73s variant=paper
+DrugComb LASSO DS repeat=0 fold=1 fit=5.30s variant=paper
+DrugComb LASSO DS repeat=0 fold=2 fit=7.77s variant=paper
+DrugComb LASSO DS repeat=0 fold=3 fit=6.44s variant=paper
+DrugComb LASSO DS repeat=0 fold=4 fit=6.20s variant=paper
+DrugComb LASSO DRS repeat=0 fold=0 fit=7.23s variant=paper
+DrugComb LASSO DRS repeat=0 fold=1 fit=6.63s variant=paper
+DrugComb LASSO DRS repeat=0 fold=2 fit=4.84s variant=paper
+DrugComb LASSO DRS repeat=0 fold=3 fit=9.11s variant=paper
+DrugComb LASSO DRS repeat=0 fold=4 fit=5.06s variant=paper
+DrugComb Random Forest Structure repeat=0 fold=0 fit=44.49s variant=paper
+DrugComb Random Forest Structure repeat=0 fold=1 fit=47.73s variant=paper
+DrugComb Random Forest Structure repeat=0 fold=2 fit=49.98s variant=paper
+DrugComb Random Forest Structure repeat=0 fold=3 fit=44.08s variant=paper
+DrugComb Random Forest Structure repeat=0 fold=4 fit=45.52s variant=paper
+DrugComb Random Forest DS repeat=0 fold=0 fit=162.25s variant=paper
+DrugComb Random Forest DS repeat=0 fold=1 fit=142.37s variant=paper
+DrugComb Random Forest DS repeat=0 fold=2 fit=116.11s variant=paper
+DrugComb Random Forest DS repeat=0 fold=3 fit=143.39s variant=paper
+DrugComb Random Forest DS repeat=0 fold=4 fit=154.23s variant=paper
+DrugComb Random Forest DRS repeat=0 fold=0 fit=151.74s variant=paper
+DrugComb Random Forest DRS repeat=0 fold=1 fit=123.12s variant=paper
+DrugComb Random Forest DRS repeat=0 fold=2 fit=140.37s variant=paper
+DrugComb Random Forest DRS repeat=0 fold=3 fit=123.49s variant=paper
+DrugComb Random Forest DRS repeat=0 fold=4 fit=121.39s variant=paper

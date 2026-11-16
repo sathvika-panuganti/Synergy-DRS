@@ -1,0 +1,24 @@
+Verified release b9c30b5ff220167c: homepage, dashboard, options, and production predictions
+127.0.0.1 - - [15/Nov/2026 23:37:09] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:37:09] "GET /assets/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:37:09] "GET /assets/script.js HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:37:10] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [15/Nov/2026 23:37:10] "GET /api/dashboard HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:37:10] "GET /api/options HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:37:13] "POST /api/predict HTTP/1.1" 200 -
+Chrome UI verified: homepage, predictions, three feature scores, dashboard filters and charts.
+Verified release b9c30b5ff220167c: homepage, dashboard, options, and production predictions
+Removed four redundant processed tables (41945231 bytes). Raw assay files are unchanged.
+DrugComb XGBoost Structure repeat=0 fold=0 fit=3.95s variant=paper
+DrugComb XGBoost DS repeat=0 fold=0 fit=14.38s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=0 fit=15.61s variant=paper
+40 warm concurrent predictions consistent across 4 threads in 0.26s; missing bundle correctly produces 503.
+Verified release 11a05aefe98541e0: homepage, dashboard, options, and production predictions
+127.0.0.1 - - [15/Nov/2026 23:56:21] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:56:21] "GET /assets/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:56:21] "GET /assets/script.js HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:56:21] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [15/Nov/2026 23:56:22] "GET /api/options HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:56:22] "GET /api/dashboard HTTP/1.1" 200 -
+127.0.0.1 - - [15/Nov/2026 23:56:24] "POST /api/predict HTTP/1.1" 200 -
+Chrome UI verified: homepage, predictions, three feature scores, dashboard filters and charts.

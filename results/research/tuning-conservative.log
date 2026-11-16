@@ -1,0 +1,15 @@
+DrugComb XGBoost Structure repeat=0 fold=0 fit=8.98s variant=conservative
+DrugComb XGBoost Structure repeat=0 fold=1 fit=8.55s variant=conservative
+DrugComb XGBoost Structure repeat=0 fold=2 fit=8.67s variant=conservative
+DrugComb XGBoost Structure repeat=0 fold=3 fit=8.24s variant=conservative
+DrugComb XGBoost Structure repeat=0 fold=4 fit=7.13s variant=conservative
+DrugComb XGBoost DS repeat=0 fold=0 fit=26.22s variant=conservative
+DrugComb XGBoost DS repeat=0 fold=1 fit=29.14s variant=conservative
+DrugComb XGBoost DS repeat=0 fold=2 fit=32.33s variant=conservative
+DrugComb XGBoost DS repeat=0 fold=3 fit=32.11s variant=conservative
+DrugComb XGBoost DS repeat=0 fold=4 fit=31.44s variant=conservative
+DrugComb XGBoost DRS repeat=0 fold=0 fit=31.38s variant=conservative
+DrugComb XGBoost DRS repeat=0 fold=1 fit=29.86s variant=conservative
+DrugComb XGBoost DRS repeat=0 fold=2 fit=29.67s variant=conservative
+DrugComb XGBoost DRS repeat=0 fold=3 fit=32.33s variant=conservative
+DrugComb XGBoost DRS repeat=0 fold=4 fit=43.82s variant=conservative

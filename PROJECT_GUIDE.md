@@ -1,209 +1,60 @@
-# Synergy-DRS – Project Guide
-
-## 1. Project Overview
-
-Synergy-DRS focuses on drug combination synergy prediction using machine learning techniques.
-
-This guide explains the repository structure, datasets, feature engineering process, model implementation, evaluation metrics and execution workflow.
-
-## 2. Repository Organization
-
-### backend/
-Contains backend-related project components.
-
-### datasets/
-Contains the datasets used for drug combination synergy prediction.
-
-The project works with the following five datasets:
-
-- DrugComb
-- DrugCombDB
-- O'Neil
-- ALMANAC
-- OncologyScreen
-
-### frontend/
-Contains frontend-related project components and user interface resources.
-
-### metadata/
-Contains Jupyter notebooks implementing the machine learning models.
-
-| Notebook | Algorithm |
-|---|---|
-| AdaBoost.ipynb | AdaBoost |
-| Lasso.ipynb | Lasso Regression |
-| RandomForest.ipynb | Random Forest |
-| XGBoost.ipynb | XGBoost |
-
-### results/
-Contains the model evaluation outputs.
-
-The results include separate dataset performance metrics for:
-
-- AdaBoost
-- Lasso Regression
-- Random Forest
-- XGBoost
-
-## 3. Dataset Preparation
-
-Each dataset is loaded and processed separately.
-
-The preprocessing workflow includes:
-
-1. Loading the dataset.
-2. Checking required columns.
-3. Handling missing values.
-4. Removing duplicate records.
-5. Converting target scores into numerical values.
-6. Preparing features for machine learning.
-
-The expected core columns in the baseline model include:
-
-- drugname1
-- drugname2
-- cellline
-- score
-
-Column names should be checked and standardized when necessary.
-
-## 4. Feature Engineering
-
-### Baseline Features
-
-The baseline model uses:
-
-- Drug 1 molecular representation.
-- Drug 2 molecular representation.
-- Cell-line information.
-
-Morgan fingerprints are generated using RDKit to represent the molecular structures of the drugs.
-
-### DRS-Added Features
-
-The enhanced feature approach incorporates additional DRS-derived features alongside the baseline molecular and cell-line features.
-
-The purpose is to investigate whether additional drug-related information improves synergy score prediction.
-
-Target-derived features and data leakage must be excluded during feature selection.
-
-## 5. Machine Learning Models
-
-### XGBoost
-Uses gradient boosting to learn relationships between drug-related features and synergy scores.
-
-### Random Forest
-Uses an ensemble of decision trees to predict synergy scores.
-
-### AdaBoost
-Combines multiple weak learners to improve prediction performance.
-
-### Lasso Regression
-Uses L1 regularization to perform regression and feature selection.
-
-## 6. Model Training Workflow
-
-Each dataset is processed separately.
-
-The general training procedure is:
-
-1. Load the dataset.
-2. Perform preprocessing.
-3. Generate molecular fingerprints.
-4. Prepare additional features where applicable.
-5. Split the dataset into training and testing sets.
-6. Train the selected machine learning algorithm.
-7. Generate predictions.
-8. Evaluate model performance.
-9. Save the evaluation metrics.
-
-The baseline and DRS-enhanced approaches should use consistent data splits for fair comparison.
-
-## 7. Evaluation Metrics
-
-The models are evaluated using the following metrics:
-
-| Metric | Purpose | Preferred Direction |
-|---|---|---|
-| MAE | Measures average absolute prediction error | Lower |
-| RMSE | Penalizes larger prediction errors | Lower |
-| R² | Measures the proportion of variance explained | Higher |
-| Explained Variance | Measures explained variation | Higher |
-| Pearson Correlation | Measures linear association | Higher |
-| Spearman Correlation | Measures rank association | Higher |
-
-Not all metrics are necessarily calculated by every model.
-
-## 8. Results and Visualization
-
-The `results/` directory contains model evaluation files.
-
-The notebooks also generate graphs for comparing performance across datasets.
-
-These visualizations help identify:
-
-- Differences in prediction errors.
-- Differences in model performance.
-- Dataset-wise model performance.
-- Actual versus predicted synergy scores.
-
-## 9. How to Run the Project
-
-### Step 1: Clone the repository
-
-```bash
-git clone https://github.com/sathvika-panuganti/Synergy-DRS.git
-```
-
-### Step 2: Navigate to the project
-
-```bash
-cd Synergy-DRS
-```
-
-### Step 3: Install dependencies
-
-```bash
-pip install pandas numpy scikit-learn xgboost rdkit matplotlib seaborn openpyxl xlrd
-```
-
-### Step 4: Open Jupyter Notebook
-
-```bash
-jupyter notebook
-```
-
-### Step 5: Navigate to metadata
-
-Open the required notebook:
-
-- AdaBoost.ipynb
-- Lasso.ipynb
-- RandomForest.ipynb
-- XGBoost.ipynb
-
-### Step 6: Execute the notebook
-
-Run the notebook cells sequentially after checking the dataset paths and required dependencies.
-
-## 10. Important Considerations
-
-- Ensure that dataset paths are correctly configured.
-- Verify the target score column before training.
-- Avoid data leakage during feature selection.
-- Use consistent train-test splits when comparing models.
-- Consider group-based validation for testing generalization to unseen drug combinations or cell lines.
-- Compare metrics only when target definitions and score scales are compatible.
-
-## 11. Future Improvements
-
-- Additional DRS feature integration.
-- Hyperparameter optimization.
-- Cross-dataset validation.
-- Improved feature selection.
-- Advanced predictive modelling.
-- Integration with the project frontend.
-
----
-
-**End of Project Guide**
+# Synergy-DRS project guide
+
+## Inputs
+
+The raw assay CSVs store two compound SMILES, a cell-line ID, and a synergy
+score. Features are looked up by canonical SMILES or cell-line ID. Repeated
+assay observations are kept. The DS and DRS maps supply two 165-value vectors
+per pair and the Structure map supplies two length-100 vectors containing
+substructure tokens and masks. A comparison uses a shared eligible cohort
+across the three representations. Missing or invalid fields are counted by
+dataset in the run's cohort report.
+
+For the efficient benchmark the cell line is one-hot encoded using the
+training-fold categories. The optional biological variant projects the
+authors' 24,474-value profiles into at most 16 principal components. Each PCA
+is fitted using the training-fold cell lines and applied to held-out profiles.
+
+## Evaluation
+
+The primary benchmark is DrugComb. Ten repeats of five-fold cross-validation
+use quantile-binned synergy scores for stratification and keep each canonical
+unordered drug pair in a single fold per repeat. All three representations
+use the same outer folds. Fold scores are out-of-fold predictions. The
+release compares pooled out-of-fold RMSE, MSE, MAE, R², Pearson, Spearman, and
+ROC AUC for scores above 10. Paired RMSE intervals bootstrap whole drug
+pairs, carrying their observations and predictions across all repeats.
+
+The supplementary benchmarks run separate grouped five-fold comparisons
+within ALMANAC, DrugCombDB, Oncology Screen, and O'Neil. Their overlaps with
+DrugComb are documented in the benchmark overlap audit. The three non-serving
+classical models use one complete DrugComb repeat. The compact biological
+profile pilot uses one outer fold and is reported separately.
+
+The author scripts provide classical hyperparameters and the public feature
+vectors. The original fold assignments are unavailable. XGBoost uses the
+released tree settings with CPU histograms for the paper-settings baseline.
+Two alternatives were evaluated through inner grouped validation on one
+repeat. The lower-learning-rate variant uses 260 trees, depth 8, learning
+rate 0.18, and 90% row and column sampling. The repeated confirmation
+applies these fixed settings to all three feature sets. It reuses the
+DrugComb cohort and folds, so it is a paired method comparison.
+Random Forest and AdaBoost use
+the released tree counts and depth or learning rate, with seeds fixed.
+LASSO uses the released alpha with training-fold standardization and explicit
+convergence settings. The benchmark omits SynergyX. The paper reference is
+[Mozaffarilegha and Gharaghani (2025)](https://doi.org/10.3389/fphar.2025.1614758).
+
+## Artifacts
+
+- `backend/models/research_bundle.joblib` contains the three CPU inference
+  estimators, their feature encodings, and the observed DrugComb examples.
+- `backend/models/research_bundle.json` contains the release ID and checksum.
+- `frontend/data/model_report.json` is the versioned website evaluation.
+- `results/research/` contains configs, logs, folds, predictions, metrics, and
+  paired intervals. The training CLI can regenerate them from the raw tables.
+  Top-level results from the earlier workflow are historical.
+
+The older notebooks in `datasets/trained` and `datasets/metadata` are
+historical. For their materialized feature archives and pre-migration code,
+use Git revision `2f89f97`.

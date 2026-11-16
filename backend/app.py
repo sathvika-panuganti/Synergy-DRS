@@ -9,6 +9,7 @@ from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 from api.prediction import prediction_api
 from services.data_service import get_dashboard_data
+from services.prediction_service import load_model
 
 ROOT = BACKEND_DIR.parent
 app = Flask(__name__, static_folder=str(ROOT / "frontend"), static_url_path="/assets")
@@ -29,7 +30,19 @@ def script():
 
 @app.get("/api/dashboard")
 def dashboard():
-    return jsonify(get_dashboard_data())
+    try:
+        return jsonify(get_dashboard_data())
+    except RuntimeError as error:
+        return jsonify({"error": str(error)}), 503
+
+
+@app.get("/healthz")
+def health():
+    try:
+        bundle = load_model()
+    except RuntimeError:
+        return jsonify(status="unavailable"), 503
+    return jsonify(status="ready", release_id=bundle["release_id"])
 
 if __name__ == "__main__":
     app.run(debug=False, port=5000)

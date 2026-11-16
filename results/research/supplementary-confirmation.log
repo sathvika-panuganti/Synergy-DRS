@@ -1,0 +1,68 @@
+C:\Users\HP\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.11_qbz5n2kfra8p0\LocalCache\local-packages\Python311\site-packages\xgboost\core.py:751: UserWarning: [23:53:54] WARNING: C:\actions-runner\_work\xgboost\xgboost\src\common\error_msg.cc:62: Falling back to prediction using DMatrix due to mismatched devices. This might lead to higher memory usage and slower performance. XGBoost is running on: cuda:0, while the input data is on: cpu.
+Potential solutions:
+- Use a data structure that matches the device ordinal in the booster.
+- Set the device for booster before call to inplace_predict.
+
+This warning will only be shown once.
+
+  return func(**kwargs)
+Almanac XGBoost Structure repeat=0 fold=0 fit=2.14s variant=conservative
+Almanac XGBoost Structure repeat=0 fold=1 fit=1.98s variant=conservative
+Almanac XGBoost Structure repeat=0 fold=2 fit=1.99s variant=conservative
+Almanac XGBoost Structure repeat=0 fold=3 fit=1.99s variant=conservative
+Almanac XGBoost Structure repeat=0 fold=4 fit=2.02s variant=conservative
+Almanac XGBoost DS repeat=0 fold=0 fit=4.24s variant=conservative
+Almanac XGBoost DS repeat=0 fold=1 fit=4.02s variant=conservative
+Almanac XGBoost DS repeat=0 fold=2 fit=4.10s variant=conservative
+Almanac XGBoost DS repeat=0 fold=3 fit=4.06s variant=conservative
+Almanac XGBoost DS repeat=0 fold=4 fit=4.08s variant=conservative
+Almanac XGBoost DRS repeat=0 fold=0 fit=4.01s variant=conservative
+Almanac XGBoost DRS repeat=0 fold=1 fit=3.97s variant=conservative
+Almanac XGBoost DRS repeat=0 fold=2 fit=4.29s variant=conservative
+Almanac XGBoost DRS repeat=0 fold=3 fit=4.07s variant=conservative
+Almanac XGBoost DRS repeat=0 fold=4 fit=4.04s variant=conservative
+DrugCombDB XGBoost Structure repeat=0 fold=0 fit=1.34s variant=conservative
+DrugCombDB XGBoost Structure repeat=0 fold=1 fit=1.46s variant=conservative
+DrugCombDB XGBoost Structure repeat=0 fold=2 fit=1.43s variant=conservative
+DrugCombDB XGBoost Structure repeat=0 fold=3 fit=1.50s variant=conservative
+DrugCombDB XGBoost Structure repeat=0 fold=4 fit=1.65s variant=conservative
+DrugCombDB XGBoost DS repeat=0 fold=0 fit=2.72s variant=conservative
+DrugCombDB XGBoost DS repeat=0 fold=1 fit=2.67s variant=conservative
+DrugCombDB XGBoost DS repeat=0 fold=2 fit=2.64s variant=conservative
+DrugCombDB XGBoost DS repeat=0 fold=3 fit=2.65s variant=conservative
+DrugCombDB XGBoost DS repeat=0 fold=4 fit=2.76s variant=conservative
+DrugCombDB XGBoost DRS repeat=0 fold=0 fit=2.63s variant=conservative
+DrugCombDB XGBoost DRS repeat=0 fold=1 fit=2.59s variant=conservative
+DrugCombDB XGBoost DRS repeat=0 fold=2 fit=2.60s variant=conservative
+DrugCombDB XGBoost DRS repeat=0 fold=3 fit=2.58s variant=conservative
+DrugCombDB XGBoost DRS repeat=0 fold=4 fit=2.81s variant=conservative
+OncologyScreen XGBoost Structure repeat=0 fold=0 fit=0.97s variant=conservative
+OncologyScreen XGBoost Structure repeat=0 fold=1 fit=0.95s variant=conservative
+OncologyScreen XGBoost Structure repeat=0 fold=2 fit=0.94s variant=conservative
+OncologyScreen XGBoost Structure repeat=0 fold=3 fit=0.98s variant=conservative
+OncologyScreen XGBoost Structure repeat=0 fold=4 fit=0.95s variant=conservative
+OncologyScreen XGBoost DS repeat=0 fold=0 fit=1.24s variant=conservative
+OncologyScreen XGBoost DS repeat=0 fold=1 fit=1.23s variant=conservative
+OncologyScreen XGBoost DS repeat=0 fold=2 fit=1.21s variant=conservative
+OncologyScreen XGBoost DS repeat=0 fold=3 fit=1.23s variant=conservative
+OncologyScreen XGBoost DS repeat=0 fold=4 fit=1.25s variant=conservative
+OncologyScreen XGBoost DRS repeat=0 fold=0 fit=1.27s variant=conservative
+OncologyScreen XGBoost DRS repeat=0 fold=1 fit=1.25s variant=conservative
+OncologyScreen XGBoost DRS repeat=0 fold=2 fit=1.23s variant=conservative
+OncologyScreen XGBoost DRS repeat=0 fold=3 fit=1.24s variant=conservative
+OncologyScreen XGBoost DRS repeat=0 fold=4 fit=1.21s variant=conservative
+Oneil XGBoost Structure repeat=0 fold=0 fit=1.19s variant=conservative
+Oneil XGBoost Structure repeat=0 fold=1 fit=1.20s variant=conservative
+Oneil XGBoost Structure repeat=0 fold=2 fit=1.19s variant=conservative
+Oneil XGBoost Structure repeat=0 fold=3 fit=1.19s variant=conservative
+Oneil XGBoost Structure repeat=0 fold=4 fit=1.18s variant=conservative
+Oneil XGBoost DS repeat=0 fold=0 fit=1.64s variant=conservative
+Oneil XGBoost DS repeat=0 fold=1 fit=1.64s variant=conservative
+Oneil XGBoost DS repeat=0 fold=2 fit=1.60s variant=conservative
+Oneil XGBoost DS repeat=0 fold=3 fit=1.69s variant=conservative
+Oneil XGBoost DS repeat=0 fold=4 fit=1.66s variant=conservative
+Oneil XGBoost DRS repeat=0 fold=0 fit=1.65s variant=conservative
+Oneil XGBoost DRS repeat=0 fold=1 fit=1.67s variant=conservative
+Oneil XGBoost DRS repeat=0 fold=2 fit=1.62s variant=conservative
+Oneil XGBoost DRS repeat=0 fold=3 fit=1.64s variant=conservative
+Oneil XGBoost DRS repeat=0 fold=4 fit=1.66s variant=conservative

@@ -1,0 +1,6 @@
+Structure cpu 5.97s
+Structure cuda 2.73s
+DS cpu 14.44s
+DS cuda 5.39s
+DRS cpu 13.87s
+DRS cuda 4.74s

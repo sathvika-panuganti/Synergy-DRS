@@ -1,0 +1,15 @@
+DrugComb XGBoost Structure repeat=0 fold=0 fit=11.21s variant=paper
+DrugComb XGBoost Structure repeat=0 fold=1 fit=11.63s variant=paper
+DrugComb XGBoost Structure repeat=0 fold=2 fit=10.82s variant=paper
+DrugComb XGBoost Structure repeat=0 fold=3 fit=11.60s variant=paper
+DrugComb XGBoost Structure repeat=0 fold=4 fit=11.94s variant=paper
+DrugComb XGBoost DS repeat=0 fold=0 fit=37.51s variant=paper
+DrugComb XGBoost DS repeat=0 fold=1 fit=33.67s variant=paper
+DrugComb XGBoost DS repeat=0 fold=2 fit=32.18s variant=paper
+DrugComb XGBoost DS repeat=0 fold=3 fit=33.31s variant=paper
+DrugComb XGBoost DS repeat=0 fold=4 fit=33.31s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=0 fit=32.41s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=1 fit=31.05s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=2 fit=31.71s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=3 fit=32.35s variant=paper
+DrugComb XGBoost DRS repeat=0 fold=4 fit=31.99s variant=paper

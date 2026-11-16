@@ -1,0 +1,15 @@
+DrugComb AdaBoost Structure repeat=0 fold=2 fit=87.59s variant=paper
+DrugComb AdaBoost Structure repeat=0 fold=0 fit=88.17s variant=paper
+DrugComb AdaBoost Structure repeat=0 fold=1 fit=88.81s variant=paper
+DrugComb AdaBoost Structure repeat=0 fold=4 fit=77.53s variant=paper
+DrugComb AdaBoost Structure repeat=0 fold=3 fit=81.19s variant=paper
+DrugComb AdaBoost DS repeat=0 fold=0 fit=209.74s variant=paper
+DrugComb AdaBoost DS repeat=0 fold=1 fit=210.38s variant=paper
+DrugComb AdaBoost DS repeat=0 fold=2 fit=211.42s variant=paper
+DrugComb AdaBoost DS repeat=0 fold=4 fit=166.48s variant=paper
+DrugComb AdaBoost DS repeat=0 fold=3 fit=169.98s variant=paper
+DrugComb AdaBoost DRS repeat=0 fold=2 fit=183.04s variant=paper
+DrugComb AdaBoost DRS repeat=0 fold=1 fit=184.12s variant=paper
+DrugComb AdaBoost DRS repeat=0 fold=0 fit=184.28s variant=paper
+DrugComb AdaBoost DRS repeat=0 fold=4 fit=160.56s variant=paper
+DrugComb AdaBoost DRS repeat=0 fold=3 fit=163.00s variant=paper

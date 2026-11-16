@@ -1,9 +1,7 @@
-# Generated processed datasets are reproducible from datasets/raw and datasets/signatures.
-datasets/processed/signature_features/
-datasets/processed/*_final_without_last_score.csv
-datasets/processed/*_final_without_last_score.xls
-datasets/processed/*_final_without_last_score.xlsx
+# Keep the packaged release and ignore local model experiments and fold caches.
 backend/models/*.joblib
+!backend/models/research_bundle.joblib
+results/research/**/parts/
 
 # Local environments and caches
 .venv/

@@ -4,11 +4,10 @@ services:
     runtime: python
     plan: starter
     buildCommand: >-
-      pip install -r backend/requirements.txt -r datasets/requirements-training.txt
-      && python datasets/prepare_signature_features.py
-      && python datasets/compare_classical_holdout.py
-      && python backend/services/combined_feature_training.py
+      pip install -r backend/requirements.txt
+      && python -m backend.verify_release
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 backend.wsgi:app
+    healthCheckPath: /healthz
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9

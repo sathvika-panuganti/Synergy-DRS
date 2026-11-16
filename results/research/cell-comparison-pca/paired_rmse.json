@@ -1,0 +1,26 @@
+[
+  {
+    "dataset": "DrugComb",
+    "model": "XGBoost",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": -0.17110616917183208,
+    "ci_low": -0.29836797692975486,
+    "ci_high": -0.04359227328084743,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugComb",
+    "model": "XGBoost",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": 0.058232016026122935,
+    "ci_low": -0.04843385219263423,
+    "ci_high": 0.15848251753267836,
+    "n_bootstrap": 2000
+  }
+]

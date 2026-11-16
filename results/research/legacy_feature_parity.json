@@ -1,0 +1,22 @@
+{
+  "DrugCombDBLINCS_PRISM_final_without_last_score.zip": {
+    "rows": 17139,
+    "max_absolute_error": 0,
+    "sha256": "11420ca2ca7dbbc604affec073765f9efb67761089e019695167c689d761332a"
+  },
+  "DrugComb_LINCS_PRISM_final_without_last_score.zip": {
+    "rows": 48766,
+    "max_absolute_error": 0,
+    "sha256": "b1c8ecdc0445c8e9f46d561b59f6533a8fb3273b970d20ddecc3272acfc9eddc"
+  },
+  "OncologyScreenLINCS_PRISM_final_without_last_score.xls": {
+    "rows": 1160,
+    "max_absolute_error": 0,
+    "sha256": "9691b37ab73b7d1be1921976bcf9f07c3ba505f587dc32275745e16f4e324044"
+  },
+  "OneilLINCS_PRISM_final_without_last_score.csv": {
+    "rows": 2714,
+    "max_absolute_error": 0,
+    "sha256": "a7c251745fab000518150a0e6cc1d0e04c32e156c128c6ae51b1fede6cbe9c43"
+  }
+}

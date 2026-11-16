@@ -1,0 +1,74 @@
+[
+  {
+    "dataset": "DrugComb",
+    "model": "LASSO",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": -0.10748419846702717,
+    "ci_low": -0.15953147357595449,
+    "ci_high": -0.05832698160789321,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugComb",
+    "model": "LASSO",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": -0.007571072763081332,
+    "ci_low": -0.023409400599063622,
+    "ci_high": 0.00836181643521554,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugComb",
+    "model": "Random Forest",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": -0.017309329833821607,
+    "ci_low": -0.1390020243724825,
+    "ci_high": 0.10946044801829508,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugComb",
+    "model": "Random Forest",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": 0.09808764310814588,
+    "ci_low": 0.0011042924077366413,
+    "ci_high": 0.19823569335367577,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugComb",
+    "model": "AdaBoost",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": 0.060681712873062565,
+    "ci_low": 0.022319501877718473,
+    "ci_high": 0.09760209339362344,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugComb",
+    "model": "AdaBoost",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 1430,
+    "rows": 48694,
+    "delta_rmse": 0.03426273869666829,
+    "ci_low": 0.0033504138797550097,
+    "ci_high": 0.0649931712636576,
+    "n_bootstrap": 2000
+  }
+]

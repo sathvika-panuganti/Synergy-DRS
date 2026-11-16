@@ -1,0 +1,98 @@
+[
+  {
+    "dataset": "Almanac",
+    "model": "XGBoost",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 742,
+    "rows": 29251,
+    "delta_rmse": -0.12957620847908657,
+    "ci_low": -1.5115120373345239,
+    "ci_high": 1.1755602263457055,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "Almanac",
+    "model": "XGBoost",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 742,
+    "rows": 29251,
+    "delta_rmse": -0.045728731302425274,
+    "ci_low": -1.1527747687995928,
+    "ci_high": 0.9870495996993011,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugCombDB",
+    "model": "XGBoost",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 447,
+    "rows": 17139,
+    "delta_rmse": 0.26165703648573846,
+    "ci_low": -0.3517918043591172,
+    "ci_high": 1.0852774055943906,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "DrugCombDB",
+    "model": "XGBoost",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 447,
+    "rows": 17139,
+    "delta_rmse": 0.4423118682703535,
+    "ci_low": -0.06916061693193831,
+    "ci_high": 1.1949496160664856,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "OncologyScreen",
+    "model": "XGBoost",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 40,
+    "rows": 1160,
+    "delta_rmse": -0.20110639836547506,
+    "ci_low": -3.03374698047275,
+    "ci_high": 2.184931697677983,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "OncologyScreen",
+    "model": "XGBoost",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 40,
+    "rows": 1160,
+    "delta_rmse": 1.8354333275566468,
+    "ci_low": -0.8500699693418363,
+    "ci_high": 4.131428097049823,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "Oneil",
+    "model": "XGBoost",
+    "baseline": "Structure",
+    "candidate": "DRS",
+    "pairs": 84,
+    "rows": 2714,
+    "delta_rmse": -0.4842575635956621,
+    "ci_low": -2.0267454002201193,
+    "ci_high": 0.8775124695447613,
+    "n_bootstrap": 2000
+  },
+  {
+    "dataset": "Oneil",
+    "model": "XGBoost",
+    "baseline": "DS",
+    "candidate": "DRS",
+    "pairs": 84,
+    "rows": 2714,
+    "delta_rmse": -0.9595965926764904,
+    "ci_low": -2.323000407416717,
+    "ci_high": 0.20538612249774274,
+    "n_bootstrap": 2000
+  }
+]
