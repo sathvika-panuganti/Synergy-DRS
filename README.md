@@ -21,12 +21,19 @@ A prediction requires string fields `drug1`, `drug2`, and `cell_line`.
 The API accepts SMILES or drug names. Names require PubChem access.
 The interface is for research predictions.
 
+Open the Flask URL above for predictions and accounts. If Flask was already
+running when you updated the code, restart it so the new API routes load.
+Accounts are optional. The local SQLite database stores password hashes and
+signed-in prediction history in `backend/instance/accounts.sqlite3`.
+
 ## Deployment
 
 Use the repository's Render Blueprint. The build installs dependencies and
 runs the production Flask release smoke test. Gunicorn loads the verified
 bundle and Render checks `/healthz`. Include the model bundle, its manifest,
 the report, and the feature maps when publishing a release.
+The Blueprint stores accounts and history on a persistent disk and configures
+a generated session secret and HTTPS-only session cookies.
 
 ## Reproduce the benchmark and release
 

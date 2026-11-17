@@ -23,7 +23,7 @@ def _training_support(release_id):
     for path in (source, CELL_PATH):
         expected = bundle["config"]["inputs"].get(path.relative_to(ROOT).as_posix())
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-            raise RuntimeError("The training data does not match the installed model release.")
+            raise RuntimeError("Rankings are unavailable. Please try again later.")
 
     rows, _ = assay_rows(bundle["dataset"])
     drug_counts = pd.concat([rows.pair1, rows.loc[rows.pair1 != rows.pair2, "pair2"]]).value_counts()
@@ -68,11 +68,11 @@ def _confidence(pair, cell_line, drug_support, cell_support):
 
 def rank_combinations(cell_line, limit=10):
     if type(limit) is not int or limit not in RANKING_LIMITS:
-        raise ValueError("Choose a result limit of 10, 20, or 25.")
+        raise ValueError("Choose 10, 20, or 25 results.")
     bundle = load_model()
     cells = frozenset(bundle["supported_cell_lines"])
     if cell_line not in cells:
-        raise ValueError(f"'{cell_line}' is not one of the trained cell lines.")
+        raise ValueError("Choose a cell line from the list.")
 
     drugs = sorted(set(bundle["supported_drugs"]))
     pairs = list(combinations(drugs, 2))
@@ -85,14 +85,14 @@ def rank_combinations(cell_line, limit=10):
     features = model_matrix(drug_matrix(rows, "DRS"), rows.cellline, entry["cells"])
     scores = entry["model"].predict(features)
     if not np.isfinite(scores).all():
-        raise RuntimeError("The DRS model returned an invalid ranking score.")
+        raise RuntimeError("Could not rank drug pairs for this cell line. Try a different one.")
     top_indices = np.argsort(-scores, kind="stable")[:limit]
 
     try:
         drug_support, cell_support = _training_support(bundle["release_id"])
         observed = _observed_combinations(frozenset(drugs), cells)
     except (OSError, ValueError, KeyError) as error:
-        raise RuntimeError("The combination datasets are unavailable.") from error
+        raise RuntimeError("Rankings are unavailable. Please try again later.") from error
 
     for rank, index in enumerate(top_indices, start=1):
         first, second = pairs[index]

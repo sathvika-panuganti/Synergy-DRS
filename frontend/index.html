@@ -5,55 +5,67 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Synergy DRS | Research Portal</title>
-    <link rel="stylesheet" href="/assets/style.css">
+    <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
     <header><a class="brand" href="#top"><span class="brand-icon">S</span><span>Synergy<span
-                    class="muted">DRS</span><small>ONCOLOGY RESEARCH PORTAL</small></span></a>
-        <span class="header-caption">Modern · Scientific · Drug Domain Inspired</span>
+                    class="muted">PREDICTOR</span><small>CANCER RESEARCH TOOL</small></span></a>
+        <span class="header-caption">Drug combination research</span>
         <div class="header-actions">
-            <nav aria-label="Main navigation"><a href="#top">Home</a><a href="#predict">Prediction</a><a href="#performance">Performance</a><a href="#about">About</a></nav>
+            <nav aria-label="Main navigation"><a href="#top">Home</a><a href="#predict">Prediction</a><a
+                    href="#performance">Performance</a><a href="#about">About</a></nav>
+            <button id="account-button" class="account-button" type="button">Log in</button>
             <button id="theme" class="icon-button" aria-label="Toggle theme">◐</button>
         </div>
     </header>
     <main id="top">
         <section class="hero">
-            <svg class="hero-motif" viewBox="0 0 1400 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+            <svg class="hero-motif" viewBox="0 0 1400 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true"
+                focusable="false">
                 <g fill="none" stroke="currentColor" stroke-width="1.4">
-                    <path d="M0 193 105 111 112 0 150 82 285 48 329 173 390 0 465 90 536 0 580 123 633 0 754 46 822 0 900 108 984 0 M105 111 285 48 465 90 580 123 620 16 754 46"/>
-                    <path d="M113 0 285 48 364 112 465 90 M150 82 329 173 364 112 M536 0 620 16 M860 0 900 108"/>
+                    <path
+                        d="M0 193 105 111 112 0 150 82 285 48 329 173 390 0 465 90 536 0 580 123 633 0 754 46 822 0 900 108 984 0 M105 111 285 48 465 90 580 123 620 16 754 46" />
+                    <path d="M113 0 285 48 364 112 465 90 M150 82 329 173 364 112 M536 0 620 16 M860 0 900 108" />
                 </g>
                 <g fill="currentColor">
-                    <circle cx="105" cy="111" r="8"/><circle cx="285" cy="48" r="8"/><circle cx="329" cy="173" r="5"/>
-                    <circle cx="465" cy="90" r="6"/><circle cx="580" cy="123" r="5"/><circle cx="754" cy="46" r="5"/><circle cx="900" cy="108" r="6"/>
+                    <circle cx="105" cy="111" r="8" />
+                    <circle cx="285" cy="48" r="8" />
+                    <circle cx="329" cy="173" r="5" />
+                    <circle cx="465" cy="90" r="6" />
+                    <circle cx="580" cy="123" r="5" />
+                    <circle cx="754" cy="46" r="5" />
+                    <circle cx="900" cy="108" r="6" />
                 </g>
                 <g fill="none" stroke="currentColor" stroke-width="4">
-                    <path d="M958 -8C838 85 836 158 952 212S1090 278 1080 305M1083 -8C1169 86 1118 155 1010 211S883 276 880 305"/>
+                    <path
+                        d="M958 -8C838 85 836 158 952 212S1090 278 1080 305M1083 -8C1169 86 1118 155 1010 211S883 276 880 305" />
                 </g>
             </svg>
-            <div><span class="eyebrow">COMBINATION THERAPY RESEARCH</span>
+            <div><span class="eyebrow">DRUG COMBINATION RESEARCH</span>
                 <h1>Explore drug synergy</h1>
-                <p>Research interface for combination response modelling. Explore recorded model evaluations
-                    and submit a combination for scoring when a fitted model is configured.</p>
-                <a class="button primary" href="#predict">Open prediction tool <span aria-hidden="true">→</span></a>
+                <p>Predict whether two drugs could have a stronger effect together than expected in lab-grown cells.</p>
+                <a class="button primary" href="#predict">Try a prediction <span aria-hidden="true">→</span></a>
             </div>
             <div class="hero-card">
-                <div class="orb" aria-hidden="true">✳</div><span>DATA INFORMED</span>
+                <div class="orb" aria-hidden="true">✳</div><span>RESEARCH DATA</span>
                 <h3>Five research datasets</h3>
-                <p>Choose from compounds and cell lines represented in the supported research datasets.</p><a
-                    href="#performance">See available
-                    evaluations →</a>
+                <p>See how well the models predicted results from five sets of lab data.</p>
+                <a href="#performance">See model results →</a>
                 <ul class="dataset-tags" aria-label="Research datasets">
-                    <li>DrugComb</li><li>Almanac</li><li>DrugCombDB</li><li>OncologyScreen</li><li>Oneil</li>
+                    <li>DrugComb</li>
+                    <li>Almanac</li>
+                    <li>DrugCombDB</li>
+                    <li>OncologyScreen</li>
+                    <li>Oneil</li>
                 </ul>
             </div>
         </section>
         <section id="predict" class="section">
             <div class="section-heading prediction-heading">
-                <div><span class="eyebrow">01 / PREDICTION WORKSPACE</span>
+                <div><span class="eyebrow">01 / PREDICT</span>
                     <h2>Drug Synergy Prediction</h2>
-                    <p>Enter two compounds and choose a cell line to estimate their combination response.</p>
+                    <p>Enter two drugs and choose the lab-grown cells to use in the prediction.</p>
                 </div>
                 <span id="model-ready" class="model-ready" hidden>Model ready</span>
             </div>
@@ -61,29 +73,31 @@
                 <form id="predict-form" class="panel">
                     <div class="form-heading">
                         <span class="best-icon" aria-hidden="true">✣</span>
-                        <div><h3>Combination inputs</h3><p>Use a suggested compound or enter its SMILES.</p></div>
+                        <div>
+                            <h3>Choose two drugs</h3>
+                            <p>Use drug names or SMILES, a short code for a drug’s chemical structure.</p>
+                        </div>
                     </div>
                     <label>Drug 1 name or SMILES<input id="drug1" name="drug1"
-                            placeholder="Search a drug name or paste SMILES" autocomplete="off"
-                            required><small>Drug names are resolved through PubChem and checked against the trained compounds.</small>
+                            placeholder="Enter a drug name or paste SMILES" autocomplete="off" required>
+                        <small>Start typing to see suggested drugs.</small>
                         <div id="suggestions1" class="suggestions"></div>
                     </label><label>Drug 2 name or SMILES<input id="drug2" name="drug2"
-                            placeholder="Search a drug name or paste SMILES" autocomplete="off"
-                            required>
-                        <small>Only compounds with a supported DRS signature can be scored.</small>
+                            placeholder="Enter a drug name or paste SMILES" autocomplete="off" required>
                         <div id="suggestions2" class="suggestions"></div>
                     </label><label>Cell line<select id="cell-line" name="cell_line" required>
                             <option value="">Loading cell lines…</option>
-                        </select></label><button class="button primary full" type="submit">Predict synergy
+                        </select><small>A cell line is a group of cells grown in a lab.</small></label>
+                    <button class="button primary full" type="submit">Predict synergy
                         <span>→</span></button>
                     <div id="prediction-result" role="status" class="result hidden"></div>
                 </form>
             </div>
             <div class="recommendation-section">
                 <div class="section-heading">
-                    <div><span class="eyebrow">RECORDED COMBINATION EXAMPLES</span>
+                    <div><span class="eyebrow">EXAMPLES FROM LAB TESTS</span>
                         <h2>Try a combination</h2>
-                        <p>Choose an observed pair to fill the inputs above. The model generates its own prediction.</p>
+                        <p>Choose an example to fill in the form. Then select Predict synergy to get a score.</p>
                     </div>
                 </div>
                 <div class="recommendation-toolbar">
@@ -92,15 +106,15 @@
                     <span id="recommendation-count" class="notice"></span>
                 </div>
                 <div id="recommendation-groups" class="recommendation-groups">
-                    <p class="notice">Loading recorded examples…</p>
+                    <p class="notice">Loading examples…</p>
                 </div>
             </div>
         </section>
         <section id="explorer" class="section" aria-labelledby="explorer-heading">
             <div class="section-heading">
-                <span class="eyebrow">COMBINATION EXPLORER</span>
-                <h2 id="explorer-heading">Rank supported drug pairs</h2>
-                <p>Generate an on-demand DRS ranking of every unique supported drug pair for one cell line. Results are discarded after the request.</p>
+                <span class="eyebrow">EXPLORE COMBINATIONS</span>
+                <h2 id="explorer-heading">Find top drug pairs</h2>
+                <p>Choose a cell line to rank drug pairs by predicted synergy. Rankings aren’t saved.</p>
             </div>
             <div class="panel explorer-panel">
                 <form id="explorer-form" class="explorer-controls">
@@ -116,7 +130,8 @@
                             <option value="25">25</option>
                         </select>
                     </label>
-                    <button class="button primary" type="submit" disabled>Generate rankings <span aria-hidden="true">→</span></button>
+                    <button class="button primary" type="submit" disabled>Rank drug pairs <span
+                            aria-hidden="true">→</span></button>
                 </form>
                 <p id="explorer-status" class="notice" role="status" hidden></p>
                 <div id="explorer-results" hidden>
@@ -128,8 +143,8 @@
                                     <th scope="col">Rank</th>
                                     <th scope="col">Drug A</th>
                                     <th scope="col">Drug B</th>
-                                    <th scope="col">Predicted Synergy</th>
-                                    <th scope="col">Observed in Data</th>
+                                    <th scope="col">Predicted synergy</th>
+                                    <th scope="col">In lab data?</th>
                                 </tr>
                             </thead>
                             <tbody id="explorer-rows"></tbody>
@@ -140,19 +155,19 @@
         </section>
         <section id="performance" class="section">
             <div class="section-heading">
-                <div><span class="eyebrow">02 / RECORDED EVALUATION</span>
+                <div><span class="eyebrow">02 / MODEL TESTS</span>
                     <h2>Model performance</h2>
-                    <p>Compare Structure, DS, and DRS on held-out drug pairs. DRS is the serving model.</p>
+                    <p>See how well Structure, DS, and DRS predicted scores for drug pairs they hadn’t seen before.</p>
                 </div>
             </div>
-            <div id="best-card" class="best-card">Loading comparison coverage…</div>
+            <div id="best-card" class="best-card">Loading model results…</div>
 
             <div class="performance-visual">
-                <h3>Main Model Comparison</h3>
+                <h3>Compare model scores</h3>
                 <div class="chart-toolbar">
                     <label>Dataset<select id="dataset-filter"></select></label>
                     <label>Model<select id="model-filter"></select></label>
-                    <label>Metric<select id="metric-filter">
+                    <label>Score type<select id="metric-filter" aria-describedby="metric-help">
                             <option value="rmse_mean">RMSE</option>
                             <option value="mse_mean">MSE</option>
                             <option value="mae_mean">MAE</option>
@@ -161,9 +176,9 @@
                             <option value="spearman_mean">Spearman</option>
                         </select></label>
                 </div>
+                <p id="metric-help" class="footnote">R² shows how well the model explains differences in measured scores. Higher is better.</p>
                 <div class="single-chart">
-                    <p id="chart-note" class="notice" hidden>Select one dataset to plot comparable scores. The complete
-                        table below lists all five datasets.</p>
+                    <p id="chart-note" class="notice" hidden>Choose one dataset to see the chart. See the table below to compare all datasets.</p>
                     <div id="comparison-chart" class="chart-svg" role="img" aria-label="Model performance comparison">
                     </div>
                 </div>
@@ -171,26 +186,22 @@
 
             <div class="figure-grid">
                 <figure class="figure-card">
-                    <figcaption><b>Figure 1.</b> Feature-family comparison — MAE, RMSE and R² across Structure, DS
-                        and DRS.</figcaption>
+                    <figcaption><b>Figure 1.</b> How Structure, DS, and DRS compare on MAE, RMSE, and R².</figcaption>
                     <div class="chart-toolbar compact">
                         <label>Dataset<select id="family-dataset"></select></label>
                     </div>
                     <div id="family-chart" class="chart-svg"></div>
                 </figure>
                 <figure class="figure-card">
-                    <figcaption><b>Figure 2.</b> Actual versus predicted synergy on the held-out drug pairs, with the
-                        ideal <i>y = x</i> reference line.</figcaption>
+                    <figcaption><b>Figure 2.</b> Measured and predicted synergy. Dots on the dashed line are exact matches.</figcaption>
                     <div id="scatter-chart" class="chart-svg"></div>
                 </figure>
                 <figure class="figure-card wide">
-                    <figcaption><b>Figure 3.</b> Prediction error distribution (predicted − actual) on the held-out
-                        pairs, with the zero-error reference line.</figcaption>
+                    <figcaption><b>Figure 3.</b> How often predictions were too low or too high. Zero means an exact match.</figcaption>
                     <div id="residual-chart" class="chart-svg"></div>
                 </figure>
                 <figure class="figure-card wide">
-                    <figcaption><b>Figure 4.</b> Dataset comparison — held-out R² per feature family across all five
-                        datasets.</figcaption>
+                    <figcaption><b>Figure 4.</b> R² scores for Structure, DS, and DRS across the five datasets.</figcaption>
                     <div id="dataset-chart" class="chart-svg"></div>
                 </figure>
             </div>
@@ -202,7 +213,7 @@
                         <thead>
                             <tr>
                                 <th scope="col">Dataset</th>
-                                <th scope="col">Feature Family</th>
+                                <th scope="col">Drug data used</th>
                                 <th scope="col">Model</th>
                                 <th scope="col">MSE</th>
                                 <th scope="col">RMSE</th>
@@ -214,7 +225,7 @@
                         </thead>
                         <tbody id="metrics-body">
                             <tr>
-                                <td colspan="9">Loading evaluation data…</td>
+                                <td colspan="9">Loading model scores…</td>
                             </tr>
                         </tbody>
                     </table>
@@ -222,8 +233,38 @@
             </details>
         </section>
     </main>
-    <footer id="about">Synergy-DRS <span>Research interface · Local project data</span></footer>
-    <script src="/assets/script.js"></script>
+    <footer id="about">Synergy-DRS <span>For research</span></footer>
+    <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title" aria-describedby="account-intro">
+        <div class="account-dialog-head">
+            <div><span class="eyebrow">SYNERGY DRS ACCOUNT</span>
+                <h2 id="account-title">Create your account</h2>
+            </div>
+            <button id="account-close" class="icon-button" type="button" aria-label="Close">×</button>
+        </div>
+        <p id="account-intro">Create an account to save your predictions.</p>
+        <div id="account-forms">
+            <form id="account-form" class="account-form" method="post">
+                <label>Username<input id="account-username" name="username" minlength="3" maxlength="32"
+                        autocomplete="username" required></label>
+                <label>Password<input id="account-password" name="password" type="password" minlength="8"
+                        autocomplete="new-password" aria-describedby="account-password-hint" required><small
+                        id="account-password-hint">Use at least 8 characters.</small></label>
+                <p id="account-error" class="account-error" role="alert" hidden></p>
+                <button id="account-submit" class="button primary full" type="submit">Create account</button>
+            </form>
+            <p class="account-switch"><span id="account-switch-copy">Already have an account?</span>
+                <button id="account-switch" class="text-button" type="button">Log in</button>
+            </p>
+            <button id="account-skip" class="text-button skip-button" type="button">Skip for now</button>
+        </div>
+        <div id="account-history" hidden>
+            <p id="history-status" class="notice" role="status"></p>
+            <div id="history-list" class="history-list"></div>
+            <p id="logout-error" class="account-error" role="alert" hidden></p>
+            <button id="account-logout" class="text-button" type="button">Log out</button>
+        </div>
+    </dialog>
+    <script src="script.js"></script>
 </body>
 
 </html>

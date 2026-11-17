@@ -2,6 +2,15 @@ const $ = (selector) => document.querySelector(selector);
 const API = '/api';
 const FAMILY_COLORS = {Structure: '#789575', DS: '#A8B99A', DRS: '#D18A43'};
 const FAMILY_ORDER = ['Structure', 'DS', 'DRS'];
+const SYNERGISTIC = 'SYNERGISTIC REACTION';
+const METRIC_HELP = {
+  mse_mean: 'MSE squares each prediction error before averaging. Lower is better.',
+  rmse_mean: 'RMSE shows the size of prediction errors in score points. Large errors count more. Lower is better.',
+  mae_mean: 'MAE is the average gap between predicted and measured scores. Lower is better.',
+  r2_mean: 'R² shows how well the model explains differences in measured scores. Higher is better.',
+  pearson_mean: 'Pearson shows how closely predicted and measured scores follow a straight-line pattern. Closer to 1 is better.',
+  spearman_mean: 'Spearman shows how closely the predictions match the order of measured scores. Closer to 1 is better.',
+};
 
 let suggestions = [];
 let recommendations = {synergistic: [], not_synergistic: []};
@@ -10,13 +19,201 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, char => ({'&': '
 const display = value => value == null || !Number.isFinite(Number(value)) ? 'N/A' : Number(value).toFixed(4);
 const shorten = (value, limit = 28) => String(value).length > limit ? `${String(value).slice(0, limit - 1)}…` : String(value);
 const drugLabel = (item, side) => item[`drug${side}_label`] || shorten(item[`drug${side}`]);
+const predictionLabel = classification => classification === SYNERGISTIC ? 'Synergy predicted' : 'No synergy predicted';
+
+async function requestJson(path, options, fallback) {
+  let response, data;
+  try {
+    response = await fetch(`${API}/${path}`, options);
+    data = await response.json();
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new Error(fallback, {cause: error});
+  }
+  if (!response.ok) {
+    const message = response.status === 404 || response.status === 405 ? fallback : data?.error || fallback;
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function readPreference(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function savePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* The site also works without browser storage. */ }
+}
 
 $('#theme').addEventListener('click', () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  localStorage.setItem('synergy-theme', dark ? 'dark' : 'light');
+  savePreference('synergy-theme', dark ? 'dark' : 'light');
 });
-document.documentElement.dataset.theme = localStorage.getItem('synergy-theme') || 'light';
+document.documentElement.dataset.theme = readPreference('synergy-theme') || 'light';
+
+/* Optional accounts and prediction history. */
+let currentUser = null;
+let accountMode = 'signup';
+let historyRequest;
+const accountDialog = $('#account-dialog');
+const accountPromptKey = 'synergy-account-prompt-seen';
+
+const accountRequest = (path, options) =>
+  requestJson(path, options, 'Account features are unavailable. Please try again.');
+
+function showAccountError(box, error) {
+  box.textContent = error.message;
+  box.hidden = false;
+}
+
+function setAccountMode(mode) {
+  accountMode = mode;
+  const signup = mode === 'signup';
+  $('#account-title').textContent = signup ? 'Create your account' : 'Log in';
+  $('#account-intro').textContent = signup ? 'Create an account to save your predictions.' : 'Log in to see your saved predictions.';
+  $('#account-submit').textContent = signup ? 'Create account' : 'Log in';
+  $('#account-switch-copy').textContent = signup ? 'Already have an account?' : 'New to Synergy DRS?';
+  $('#account-switch').textContent = signup ? 'Log in' : 'Create account';
+  $('#account-password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#account-password-hint').hidden = !signup;
+  $('#account-skip').hidden = !signup;
+  $('#account-error').hidden = true;
+}
+
+function openAccount(mode = 'signup') {
+  $('#account-forms').hidden = false;
+  $('#account-history').hidden = true;
+  setAccountMode(mode);
+  if (!accountDialog.open) accountDialog.showModal();
+  savePreference(accountPromptKey, 'yes');
+}
+
+function updateAccountButton() {
+  const button = $('#account-button');
+  button.textContent = currentUser ? 'History' : 'Log in';
+  button.setAttribute('aria-label', currentUser ? `Prediction history for ${currentUser.username}` : 'Log in or create an account');
+}
+
+async function loadAccount() {
+  try {
+    const {user} = await accountRequest('account');
+    currentUser = currentUser || user;
+    updateAccountButton();
+  } catch (error) { console.error('Could not check account session.', error); }
+  if (!currentUser && !accountDialog.open && !readPreference(accountPromptKey)) openAccount('signup');
+}
+
+async function showHistory() {
+  const status = $('#history-status');
+  const list = $('#history-list');
+  $('#account-forms').hidden = true;
+  $('#account-history').hidden = false;
+  $('#account-title').textContent = 'Prediction history';
+  $('#account-intro').textContent = `Saved to ${currentUser.username}'s account.`;
+  $('#logout-error').hidden = true;
+  status.textContent = 'Loading your predictions…';
+  list.replaceChildren();
+  accountDialog.showModal();
+
+  historyRequest?.abort();
+  historyRequest = new AbortController();
+  const {signal} = historyRequest;
+  try {
+    const {history} = await accountRequest('history', {signal});
+    if (signal.aborted) return;
+    status.textContent = history.length
+      ? 'Choose a saved prediction to fill in the form.'
+      : 'No predictions saved yet.';
+    list.innerHTML = history.map(({drug1, drug2, cell_line, created_at, score, classification}) => `
+      <button class="history-item" type="button" data-drug1="${escapeHtml(drug1)}" data-drug2="${escapeHtml(drug2)}" data-cell-line="${escapeHtml(cell_line)}">
+        <span><b>${escapeHtml(drug1)} + ${escapeHtml(drug2)}</b>
+          <small>${escapeHtml(cell_line)} · ${new Date(created_at).toLocaleString()}</small></span>
+        <strong>${display(score)}</strong><small>${predictionLabel(classification)}</small>
+      </button>`).join('');
+  } catch (error) {
+    if (signal.aborted) return;
+    if (error.status === 401) {
+      currentUser = null;
+      updateAccountButton();
+      openAccount('login');
+      showAccountError($('#account-error'), error);
+      return;
+    }
+    status.textContent = error.message;
+  }
+}
+
+$('#account-button').addEventListener('click', () => {
+  if (currentUser) showHistory();
+  else openAccount('login');
+});
+$('#account-close').addEventListener('click', () => accountDialog.close());
+$('#account-skip').addEventListener('click', () => accountDialog.close());
+accountDialog.addEventListener('close', () => {
+  historyRequest?.abort();
+  $('#history-list').replaceChildren();
+  $('#account-password').value = '';
+});
+$('#account-switch').addEventListener('click', () => setAccountMode(accountMode === 'signup' ? 'login' : 'signup'));
+$('#account-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const submit = $('#account-submit');
+  const switchMode = $('#account-switch');
+  const errorBox = $('#account-error');
+  errorBox.hidden = true;
+  submit.disabled = true;
+  switchMode.disabled = true;
+  submit.textContent = accountMode === 'signup' ? 'Creating account…' : 'Logging in…';
+  try {
+    const {user} = await accountRequest(accountMode, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        username: $('#account-username').value,
+        password: $('#account-password').value,
+      }),
+    });
+    currentUser = user;
+    updateAccountButton();
+    accountDialog.close();
+  } catch (error) {
+    showAccountError(errorBox, error);
+  } finally {
+    switchMode.disabled = false;
+    submit.disabled = false;
+    submit.textContent = accountMode === 'signup' ? 'Create account' : 'Log in';
+  }
+});
+$('#account-logout').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const errorBox = $('#logout-error');
+  button.disabled = true;
+  errorBox.hidden = true;
+  try {
+    await accountRequest('logout', {method: 'POST'});
+    currentUser = null;
+    updateAccountButton();
+    accountDialog.close();
+  } catch (error) {
+    showAccountError(errorBox, error);
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#history-list').addEventListener('click', event => {
+  const item = event.target.closest('.history-item');
+  if (!item) return;
+  $('#drug1').value = item.dataset.drug1;
+  $('#drug2').value = item.dataset.drug2;
+  selectPredictionCellLine(item.dataset.cellLine);
+  accountDialog.close();
+  $('#drug1').focus({preventScroll: true});
+  $('#predict-form').scrollIntoView({behavior: 'smooth', block: 'center'});
+});
+loadAccount();
 
 /* ------------------------------------------------------------------ */
 /* Options, suggestions, and pooled combination examples               */
@@ -36,8 +233,10 @@ async function loadOptions() {
   } catch (error) {
     $('#cell-line').innerHTML = '<option value="">Could not load cell lines</option>';
     $('#explorer-cell-line').innerHTML = '<option value="">Could not load cell lines</option>';
-    updateExplorerStatus('Could not load supported cell lines. Reload the page to try again.', true);
-    throw error;
+    updateExplorerStatus('Could not load cell lines. Try reloading the page.', true);
+    $('#recommendation-groups').innerHTML = '<p class="notice">Could not load examples. Try reloading the page.</p>';
+    console.error(error);
+    return;
   }
   bindSuggestions('drug1', 'suggestions1');
   bindSuggestions('drug2', 'suggestions2');
@@ -48,10 +247,19 @@ async function loadOptions() {
 function fillCellLines(cellLines) {
   const options = '<option value="">Choose a cell line</option>' +
     cellLines.map(name => `<option>${escapeHtml(name)}</option>`).join('');
-  $('#cell-line').innerHTML = options;
+  const cell = $('#cell-line');
+  const selected = cell.value;
+  cell.innerHTML = options;
+  if (selected) selectPredictionCellLine(selected);
   $('#explorer-cell-line').innerHTML = options;
   $('#explorer-form button[type="submit"]').disabled = false;
   $('#model-ready').hidden = false;
+}
+
+function selectPredictionCellLine(name) {
+  const cell = $('#cell-line');
+  if (![...cell.options].some(option => option.value === name)) cell.add(new Option(name));
+  cell.value = name;
 }
 
 function bindSuggestions(inputId, boxId) {
@@ -86,15 +294,15 @@ function renderRecommendations() {
     shown += items.length;
     const buttons = items.map(item => {
       const index = (recommendations[key] || []).indexOf(item);
-      return `<button type="button" class="recommendation" data-category="${key}" data-index="${index}" title="${escapeHtml(item.drug1)} + ${escapeHtml(item.drug2)} · ${escapeHtml(item.cell_line)}"><b>${escapeHtml(drugLabel(item, 1))} + ${escapeHtml(drugLabel(item, 2))}</b><small>Cell line ${escapeHtml(item.cell_line)} — click to use</small></button>`;
+      return `<button type="button" class="recommendation" data-category="${key}" data-index="${index}" title="${escapeHtml(item.drug1)} + ${escapeHtml(item.drug2)} · ${escapeHtml(item.cell_line)}"><b>${escapeHtml(drugLabel(item, 1))} + ${escapeHtml(drugLabel(item, 2))}</b><small>Cell line: ${escapeHtml(item.cell_line)}</small></button>`;
     }).join('');
-    return `<section class="recommendation-group ${style}"><h3>${title}</h3><div class="recommendation-list">${buttons || '<p class="notice">No examples match this filter.</p>'}</div></section>`;
+    return `<section class="recommendation-group ${style}"><h3>${title}</h3><div class="recommendation-list">${buttons || '<p class="notice">No examples found.</p>'}</div></section>`;
   };
-  groups.innerHTML = renderGroup('synergistic', 'Synergistic examples', 'positive') +
-    renderGroup('not_synergistic', 'Non-synergistic examples', 'negative');
+  groups.innerHTML = renderGroup('synergistic', 'Synergy in lab tests', 'positive') +
+    renderGroup('not_synergistic', 'No synergy in lab tests', 'negative');
   const total = (recommendations.synergistic || []).length + (recommendations.not_synergistic || []).length;
   const counter = $('#recommendation-count');
-  if (counter) counter.textContent = `${shown} of ${total} pooled examples shown`;
+  if (counter) counter.textContent = `Showing ${shown} of ${total} examples`;
 }
 
 function bindRecommendations() {
@@ -135,21 +343,17 @@ $('#explorer-form').addEventListener('submit', async event => {
   const rows = $('#explorer-rows');
   results.hidden = true;
   rows.replaceChildren();
-  updateExplorerStatus('Scoring supported drug pairs…');
+  updateExplorerStatus('Ranking drug pairs…');
   for (const control of [cell, limit, button]) control.disabled = true;
 
   try {
-    const response = await fetch(`${API}/rank-combinations`, {
+    const data = await requestJson('rank-combinations', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
-    });
-    const data = await response.json().catch(() => {
-      throw new Error(`The server returned an unreadable response (HTTP ${response.status}).`);
-    });
-    if (!response.ok) throw new Error(data.error || 'Could not generate rankings.');
+    }, 'Could not rank drug pairs. Please try again.');
     if (!data.results?.length) {
-      updateExplorerStatus('No supported drug pairs were found for this cell line.');
+      updateExplorerStatus('No drug pairs are available for this cell line.');
       return;
     }
     rows.innerHTML = data.results.map(pair => `<tr>
@@ -157,7 +361,7 @@ $('#explorer-form').addEventListener('submit', async event => {
         <td class="explorer-drug">${escapeHtml(pair.drug_1)}</td>
         <td class="explorer-drug">${escapeHtml(pair.drug_2)}</td>
         <td>${display(pair.predicted_synergy)}</td>
-        <td><span class="explorer-badge ${pair.observed_in_data ? 'explorer-observed' : ''}">${pair.observed_in_data ? 'Observed' : 'Not observed'}</span></td>
+        <td><span class="explorer-badge ${pair.observed_in_data ? 'explorer-observed' : ''}">${pair.observed_in_data ? 'Yes' : 'No'}</span></td>
       </tr>`).join('');
     $('#explorer-context').textContent = `Showing ${data.returned_pairs} of ${data.total_pairs.toLocaleString()} pairs for ${data.cell_line}.`;
     $('#explorer-status').hidden = true;
@@ -178,23 +382,22 @@ $('#predict-form').addEventListener('submit', async event => {
   event.preventDefault();
   const result = $('#prediction-result');
   const button = $('#predict-form button[type="submit"]');
+  if (button.disabled) return;
   result.className = 'result';
-  result.innerHTML = '<span class="spinner" aria-hidden="true"></span> Scoring the combination…';
+  result.innerHTML = '<span class="spinner" aria-hidden="true"></span> Getting your prediction…';
   button.disabled = true;
   try {
-    const drug1 = $('#drug1').value, drug2 = $('#drug2').value;
-    const response = await fetch(`${API}/predict`, {
+    const payload = {
+      drug1: $('#drug1').value,
+      drug2: $('#drug2').value,
+      cell_line: $('#cell-line').value,
+    };
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const data = await requestJson('predict', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({drug1, drug2, cell_line: $('#cell-line').value}),
-    });
-    let data;
-    try {
-      data = await response.json();
-    } catch (parseError) {
-      throw new Error(`The server returned an unreadable response (HTTP ${response.status}).`);
-    }
-    if (!response.ok) throw new Error(data.error || 'Prediction request failed.');
+      body: JSON.stringify(payload),
+    }, 'Could not get a prediction. Please try again.');
     renderPrediction(result, data);
   } catch (error) {
     result.className = 'result error';
@@ -205,69 +408,38 @@ $('#predict-form').addEventListener('submit', async event => {
 });
 
 function renderPrediction(result, data) {
-  const synergistic = data.classification === 'SYNERGISTIC REACTION';
+  const synergistic = data.classification === SYNERGISTIC;
   const usedNameLookup = data.drug1_resolved || data.drug2_resolved;
   const families = data.family_scores || [];
-  const geneImportance = data.drs_gene_importance || [];
   const warnings = (data.warnings || []).map(warning =>
     `<p class="notice">${escapeHtml(warning)}</p>`).join('');
   const cards = families.map(item => `
     <div class="model-score ${item.final ? 'final' : ''}" style="--family-color:${FAMILY_COLORS[item.family] || 'var(--accent)'}">
-      <span class="model-score-name">${escapeHtml(item.family)}${item.final ? '<em>FINAL MODEL</em>' : ''}</span>
+      <span class="model-score-name">${escapeHtml(item.family)}${item.final ? '<em>MAIN MODEL</em>' : ''}</span>
       <b>${display(item.score)}</b>
     </div>`).join('');
   result.innerHTML = `
     <div class="result-main">
       <div>
-        <span class="eyebrow">FINAL PREDICTED SYNERGY SCORE</span>
+        <span class="eyebrow">PREDICTED SYNERGY SCORE</span>
         <div class="result-score">${display(data.score)}</div>
         <span class="result-unit">${escapeHtml(data.selected_model || data.model)}</span>
+        <p class="result-model">Higher scores mean more predicted synergy.</p>
       </div>
-      <span class="classification ${synergistic ? 'positive' : 'negative'}">${escapeHtml(data.classification)}</span>
+      <span class="classification ${synergistic ? 'positive' : 'negative'}">${predictionLabel(data.classification)}</span>
     </div>
     <div class="result-details">
       <span><b>Drug 1</b>${escapeHtml(shorten(data.drug1_input || data.drug1_smiles, 40))}</span>
       <span><b>Drug 2</b>${escapeHtml(shorten(data.drug2_input || data.drug2_smiles, 40))}</span>
       <span><b>Cell line</b>${escapeHtml(data.cell_line)}</span>
     </div>
-    ${data.cell_encoding === 'pca' ? `<p class="result-model">Cell line represented using
-      ${escapeHtml(data.cell_encoding_width)} biological PCA components from cell-line profiles.</p>` : ''}
     ${warnings}
     <div class="model-comparison">
-      <span class="eyebrow">FEATURE-FAMILY MODEL SCORES FOR THIS COMBINATION</span>
+      <span class="eyebrow">SCORES BY MODEL</span>
       ${families.length ? `<div class="model-score-grid">${cards}</div>`
-        : `<p class="notice">This Flask process is running an older backend: it returned no
-           per-family scores. Stop it and run <code>python backend/app.py</code> again to see the
-           Structure, DS and DRS comparison.</p>`}
+        : '<p class="notice">Scores from the other models are unavailable.</p>'}
     </div>
-    ${geneImportance.length ? renderDrsImportance(geneImportance) : ''}
-    ${usedNameLookup ? '<small class="result-model">Drug name resolved to a molecular structure through PubChem.</small>' : ''}`;
-}
-
-function renderDrsImportance(genes) {
-  const rows = genes.map(gene => `
-    <tr>
-      <td>${escapeHtml(gene.rank)}</td>
-      <th scope="row">${escapeHtml(gene.gene)}</th>
-      <td>${Number(gene.importance).toFixed(6)}</td>
-      <td>${Number(gene.drug1_importance).toFixed(6)}</td>
-      <td>${Number(gene.drug2_importance).toFixed(6)}</td>
-    </tr>`).join('');
-  return `
-    <details class="result-extra">
-      <summary>Top ${genes.length} DRS gene features</summary>
-      <p>These model-wide importance scores are shared across predictions. The two slots follow
-        the model’s canonical SMILES order. Gene labels are placeholders for DRS feature positions.</p>
-      <div class="table-wrap drs-importance">
-        <table aria-label="Ranked DRS feature importance">
-          <thead><tr>
-            <th scope="col">Rank</th><th scope="col">Gene feature</th>
-            <th scope="col">Mean importance</th><th scope="col">Slot 1</th><th scope="col">Slot 2</th>
-          </tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    </details>`;
+    ${usedNameLookup ? '<small class="result-model">PubChem matched the drug name to its chemical structure.</small>' : ''}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -346,18 +518,21 @@ async function loadMetrics() {
 function renderSummaryCard(rows, report) {
   const selected = rows.find(row => row.final);
   if (!selected) {
-    $('#best-card').textContent = 'The model evaluation report is unavailable.';
+    $('#best-card').textContent = 'Model test results are unavailable.';
     return;
   }
   const comparisons = (report.paired_rmse || [])
     .filter(row => row.dataset === 'DrugComb' && row.model === selected.model)
-    .map(row => `DRS vs. ${escapeHtml(row.baseline)} ${display(row.delta_rmse)}
-      (95% CI ${display(row.ci_low)} to ${display(row.ci_high)})`);
+    .map(row => `<li>${escapeHtml(selected.feature_family)} vs. ${escapeHtml(row.baseline)}:
+      ${display(row.delta_rmse)} (95% confidence interval: ${display(row.ci_low)} to ${display(row.ci_high)})</li>`);
   $('#best-card').innerHTML = `<div class="best-icon">≋</div><div>
-      <span class="eyebrow">SERVING MODEL · ${escapeHtml(selected.model)} / ${escapeHtml(selected.feature_family)}</span>
-      <h3>DrugComb held-out RMSE ${display(selected.rmse_mean)}</h3>
-      ${comparisons.length ? `<small>Paired RMSE differences. ${comparisons.join(' · ')}</small><br>` : ''}
-      <small>${escapeHtml(report.protocol)} ${escapeHtml(report.notes)}</small>
+      <span class="eyebrow">PREDICTION MODEL · ${escapeHtml(selected.model)} / ${escapeHtml(selected.feature_family)}</span>
+      <h3>DrugComb test score: ${display(selected.rmse_mean)} RMSE</h3>
+      <small>RMSE measures prediction error. Lower is better.</small>
+      ${comparisons.length ? `<details><summary>Compare errors on the same drug pairs</summary>
+        <small>A negative difference means ${escapeHtml(selected.feature_family)} had a lower RMSE.</small>
+        <ul>${comparisons.join('')}</ul>
+      </details>` : ''}
     </div>`;
 }
 
@@ -385,24 +560,24 @@ function renderComparisonTable(rows) {
     if (refreshTable) {
       $('#metrics-body').innerHTML = selected.map(row => `<tr class="${row.final ? 'final-row' : ''}">
         <td>${escapeHtml(row.dataset)}</td>
-        <td>${escapeHtml(row.feature_family)}${row.final ? ' <span class="tag final">final model</span>' : ''}</td>
+        <td>${escapeHtml(row.feature_family)}${row.final ? ' <span class="tag final">main model</span>' : ''}</td>
         <td>${escapeHtml(row.model)}</td>
         <td>${display(row.mse_mean)}</td><td>${display(row.rmse_mean)}</td><td>${display(row.mae_mean)}</td>
         <td>${display(row.r2_mean)}</td><td>${display(row.pearson_mean)}</td><td>${display(row.spearman_mean)}</td>
-      </tr>`).join('') || '<tr><td colspan="9">No recorded evaluation metrics found for this selection.</td></tr>';
+      </tr>`).join('') || '<tr><td colspan="9">No scores match these filters.</td></tr>';
       $('#row-count').textContent = `(${selected.length})`;
     }
 
     $('#comparison-chart').hidden = dataset === 'all';
     $('#chart-note').hidden = dataset !== 'all';
+    $('#metric-help').textContent = METRIC_HELP[metric] || '';
     if (dataset === 'all') {
-      $('#chart-note').textContent = 'Choose one dataset to plot comparable scores. The table below lists all five datasets.';
       $('#comparison-chart').innerHTML = '';
       return;
     }
     const values = selected.map(row => row[metric]).filter(Number.isFinite);
     if (!values.length) {
-      $('#comparison-chart').innerHTML = '<p class="notice">No values available for this metric.</p>';
+      $('#comparison-chart').innerHTML = '<p class="notice">No scores are available for this chart.</p>';
       return;
     }
     const width = $('#comparison-chart').clientWidth || 900;
@@ -529,14 +704,14 @@ function drawFamilyChart(report, dataset) {
         <text x="${x + barWidth / 2}" y="${labelY}" text-anchor="middle" class="chart-value">${value.toFixed(2)}</text></g>`;
     });
   });
-  $('#family-chart').innerHTML = svg(width, height, `Feature family comparison for ${dataset}`,
+  $('#family-chart').innerHTML = svg(width, height, `Structure, DS, and DRS test scores for ${dataset}`,
     `${body}${legend(FAMILY_ORDER.map(family => [family, FAMILY_COLORS[family]]), left, height - 20, plotWidth)}`);
 }
 
 function drawScatter(report, dataset) {
   const points = report.diagnostics?.[dataset]?.scatter || [];
   if (!points.length) {
-    $('#scatter-chart').innerHTML = '<p class="notice">No held-out predictions recorded.</p>';
+    $('#scatter-chart').innerHTML = '<p class="notice">No test predictions are available.</p>';
     return;
   }
   const width = $('#scatter-chart').clientWidth || 480;
@@ -554,22 +729,22 @@ function drawScatter(report, dataset) {
     const value = minimum + (maximum - minimum) * index / 4;
     return `<text x="${toX(value)}" y="${height - bottom + 20}" text-anchor="middle" class="chart-tick">${Number(value.toPrecision(3))}</text>`;
   }).join('');
-  $('#scatter-chart').innerHTML = svg(width, height, `Actual versus predicted synergy for ${dataset}`,
+  $('#scatter-chart').innerHTML = svg(width, height, `Measured and predicted synergy for ${dataset}`,
     `${axisTicks(minimum, maximum, toY, left, width - right)}
      <line x1="${toX(minimum)}" y1="${toY(minimum)}" x2="${toX(maximum)}" y2="${toY(maximum)}" class="chart-reference"/>
      ${dots}${xTicks}
-     <text x="${left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Actual synergy score</text>
+     <text x="${left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Measured synergy score</text>
      <text transform="translate(14 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Predicted synergy score</text>
      ${width >= 440
-       ? `<text x="${width - right}" y="19" text-anchor="end" class="chart-label-small">${points.length} held-out observations · dashed line = ideal</text>`
-       : `<text x="${left}" y="12" class="chart-label-small">${points.length} held-out observations</text>
-          <text x="${left}" y="26" class="chart-label-small">Dashed line shows ideal agreement</text>`}`);
+       ? `<text x="${width - right}" y="19" text-anchor="end" class="chart-label-small">${points.length} test results · dashed line = exact match</text>`
+       : `<text x="${left}" y="12" class="chart-label-small">${points.length} test results</text>
+          <text x="${left}" y="26" class="chart-label-small">Dashed line: exact match</text>`}`);
 }
 
 function drawResiduals(report, dataset) {
   const residuals = report.diagnostics?.[dataset]?.residuals;
   if (!residuals?.counts?.length) {
-    $('#residual-chart').innerHTML = '<p class="notice">No residual distribution recorded.</p>';
+    $('#residual-chart').innerHTML = '<p class="notice">No prediction errors are available to chart.</p>';
     return;
   }
   const {counts, edges, mean, std} = residuals;
@@ -581,20 +756,20 @@ function drawResiduals(report, dataset) {
   const toX = value => left + (value - edges[0]) / (edges[edges.length - 1] - edges[0]) * plotWidth;
   const barWidth = plotWidth / counts.length;
   const bars = counts.map((count, index) =>
-    `<g><title>${escapeHtml(`${edges[index].toFixed(2)} to ${edges[index + 1].toFixed(2)}: ${count} observations`)}</title>
+    `<g><title>${escapeHtml(`${edges[index].toFixed(2)} to ${edges[index + 1].toFixed(2)}: ${count} test results`)}</title>
       <rect x="${(left + barWidth * index).toFixed(1)}" y="${toY(count).toFixed(1)}" width="${(barWidth - 1).toFixed(1)}" height="${(plotHeight + top - toY(count)).toFixed(1)}" fill="${FAMILY_COLORS[report.diagnostics[dataset].family]}" fill-opacity="0.75"/></g>`).join('');
   const zeroX = toX(0);
   const xTicks = Array.from({length: 5}, (unused, index) => {
     const value = edges[0] + (edges[edges.length - 1] - edges[0]) * index / 4;
     return `<text x="${toX(value)}" y="${height - bottom + 20}" text-anchor="middle" class="chart-tick">${Number(value.toPrecision(3))}</text>`;
   }).join('');
-  $('#residual-chart').innerHTML = svg(width, height, `Prediction error distribution for ${dataset}`,
+  $('#residual-chart').innerHTML = svg(width, height, `How often predictions were too low or too high for ${dataset}`,
     `${axisTicks(0, maximum, toY, left, width - right)}${bars}
      <line x1="${zeroX}" y1="${top}" x2="${zeroX}" y2="${top + plotHeight}" class="chart-reference"/>
      ${xTicks}
-     <text x="${width < 300 ? width / 2 : left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Prediction error (predicted − actual)</text>
-     <text transform="translate(14 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Held-out observations</text>
-     <text x="${width - right}" y="14" text-anchor="end" class="chart-label-small">Mean ${mean.toFixed(2)} · SD ${std.toFixed(2)}</text>`);
+     <text x="${width < 300 ? width / 2 : left + plotWidth / 2}" y="${height - 8}" text-anchor="middle" class="chart-axis-title">Predicted score − measured score</text>
+     <text transform="translate(14 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Number of test results</text>
+     <text x="${width - right}" y="14" text-anchor="end" class="chart-label-small">Average error ${mean.toFixed(2)} · Spread ${std.toFixed(2)}</text>`);
 }
 
 function drawDatasetChart(report) {
@@ -627,14 +802,15 @@ function drawDatasetChart(report) {
       : `x="${x}" y="${y}" text-anchor="middle"`;
     body += `<text ${labelPosition} class="chart-label-small">${escapeHtml(dataset)}</text>`;
   });
-  $('#dataset-chart').innerHTML = svg(width, height, 'Held-out R² per feature family across datasets',
-    `<text transform="translate(16 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">Held-out R²</text>
+  $('#dataset-chart').innerHTML = svg(width, height, 'R² test scores for Structure, DS, and DRS across datasets',
+    `<text transform="translate(16 ${top + plotHeight / 2}) rotate(-90)" text-anchor="middle" class="chart-axis-title">R² test score</text>
      ${axisTicks(minimum, maximum, toY, left, width - right)}${body}
      ${legend(FAMILY_ORDER.map(family => [family, FAMILY_COLORS[family]]), left, height - 16, plotWidth)}`);
 }
 
-Promise.all([loadOptions(), loadMetrics()]).catch(error => {
+loadOptions();
+loadMetrics().catch(error => {
   console.error(error);
-  $('#best-card').textContent = 'Could not load evaluation data. Check that the project data files are available.';
-  $('#metrics-body').innerHTML = '<tr><td colspan="12">Evaluation data could not be loaded.</td></tr>';
+  $('#best-card').textContent = 'Could not load model test results. Try reloading the page.';
+  $('#metrics-body').innerHTML = '<tr><td colspan="9">Model scores are unavailable.</td></tr>';
 });

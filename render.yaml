@@ -8,6 +8,16 @@ services:
       && python -m backend.verify_release
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 backend.wsgi:app
     healthCheckPath: /healthz
+    disk:
+      name: synergy-accounts
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: SYNERGY_DATABASE_PATH
+        value: /var/data/accounts.sqlite3
+      - key: SYNERGY_SECRET_KEY
+        generateValue: true
+      - key: SYNERGY_SECURE_COOKIE
+        value: "1"

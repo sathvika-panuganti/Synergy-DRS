@@ -1,0 +1,8 @@
+[
+  {"name":"Paper & Ink","note":"Off-white, charcoal, gray","bg":"#F5F4F0","surface":"#FFFFFF","text":"#202020","muted":"#60605C","accent":"#303030","pale":"#E9E8E3","line":"#A3A39D","soft":"#B4B4AA","forest":"#72726B","amber":"#915622"},
+  {"name":"Navy & Chalk","note":"Neutral gray with navy controls","bg":"#F5F5F3","surface":"#FFFFFF","text":"#202630","muted":"#5C636D","accent":"#203B5B","pale":"#E6E9ED","line":"#9FA8B2","soft":"#AAB8C8","forest":"#677D95","amber":"#935822"},
+  {"name":"Oxblood","note":"Warm white with burgundy controls","bg":"#F7F5F2","surface":"#FFFFFF","text":"#2D2424","muted":"#6D5E5E","accent":"#732D3D","pale":"#EEE5E5","line":"#B5A0A3","soft":"#CEADB4","forest":"#91616A","amber":"#925C25"},
+  {"name":"Olive & Stone","note":"Stone backgrounds with dark olive","bg":"#F4F3ED","surface":"#FDFDFB","text":"#292B22","muted":"#636553","accent":"#4D582E","pale":"#E7E8DA","line":"#A3A58D","soft":"#BABEA3","forest":"#777F59","amber":"#925822"},
+  {"name":"Rust & Bone","note":"Bone white with burnt orange controls","bg":"#F6F3EE","surface":"#FFFEFC","text":"#302A25","muted":"#6F6258","accent":"#914323","pale":"#EEE3D9","line":"#B6A18F","soft":"#D0B29A","forest":"#936D53","amber":"#805E20"},
+  {"name":"Graphite","note":"Neutral dark gray, no colored glow","bg":"#191A1C","surface":"#232528","text":"#F1F0ED","muted":"#B8B9BC","accent":"#D3D8DD","pale":"#303338","line":"#73777D","soft":"#B4BDC7","forest":"#8D98A4","amber":"#D7AE76","dark":true}
+]

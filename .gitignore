@@ -1,6 +1,8 @@
 # Keep the packaged release and ignore local model experiments and fold caches.
 backend/models/*.joblib
 !backend/models/research_bundle.joblib
+backend/instance/
+*.sqlite3
 results/research/**/parts/
 
 # Local environments and caches

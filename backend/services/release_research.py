@@ -19,6 +19,24 @@ REPORT = ROOT / "frontend/data/model_report.json"
 FINAL_FAMILY = "DRS"
 
 
+def prediction_diagnostic(predictions, family):
+    """Plot one complete out-of-fold repeat and summarize all its errors."""
+    points = predictions.loc[predictions.repeat == 0, ["actual", family]]
+    if points.empty or not np.isfinite(points.to_numpy()).all():
+        raise ValueError("Held-out predictions are missing or non-finite.")
+    sample = points.sample(n=min(1200, len(points)), random_state=42)
+    errors = (points[family] - points.actual).to_numpy()
+    counts, edges = np.histogram(errors, bins=35)
+    return {
+        "family": family,
+        "scatter": sample.to_numpy().tolist(),
+        "residuals": {
+            "counts": counts.tolist(), "edges": edges.tolist(),
+            "mean": float(errors.mean()), "std": float(errors.std()),
+        },
+    }
+
+
 def build_release(benchmark, supplements, jobs):
     config = json.loads((benchmark / "config.json").read_text(encoding="utf-8"))
     if config["inputs"] != input_hashes(config["datasets"]):
@@ -70,12 +88,27 @@ def build_release(benchmark, supplements, jobs):
         temporary.replace(RELEASE)
 
     predictions = pd.read_csv(benchmark / "DrugComb_XGBoost_predictions.csv.gz")
-    points = predictions[predictions.repeat == 0][["actual", final_family]]
-    sample = points.sample(n=min(1200, len(points)), random_state=42)
-    errors = (points[final_family] - points.actual).to_numpy()
-    counts, edges = np.histogram(errors, bins=35)
+    diagnostics = {"DrugComb": prediction_diagnostic(predictions, final_family)}
     for path in supplements:
-        metrics = pd.concat([metrics, pd.read_csv(path / "metrics.csv")], ignore_index=True)
+        supplement_metrics = pd.read_csv(path / "metrics.csv")
+        for dataset in supplement_metrics.dataset.unique():
+            if not (supplement_metrics.model == "XGBoost").any():
+                continue
+            if dataset == "DrugComb" or dataset in diagnostics:
+                raise ValueError(f"Duplicate diagnostic dataset: {dataset}")
+            result = supplement_metrics[(supplement_metrics.dataset == dataset)
+                                        & (supplement_metrics.model == "XGBoost")
+                                        & (supplement_metrics.feature_family == final_family)]
+            if len(result) != 1:
+                raise ValueError(f"Missing or duplicate XGBoost / {final_family} result: {dataset}")
+            held_out = pd.read_csv(path / f"{dataset}_XGBoost_predictions.csv.gz")
+            if len(held_out) != int(result.iloc[0].rows):
+                raise ValueError(f"Prediction cohort differs from metrics: {dataset}")
+            diagnostics[dataset] = prediction_diagnostic(held_out, final_family)
+            errors = held_out[final_family] - held_out.actual
+            if not np.isclose(np.sqrt(np.mean(errors ** 2)), result.iloc[0].RMSE, atol=1e-6):
+                raise ValueError(f"Predictions do not match published RMSE: {dataset}")
+        metrics = pd.concat([metrics, supplement_metrics], ignore_index=True)
     if metrics.duplicated(["dataset", "model", "feature_family"]).any():
         raise ValueError("A dataset/model/feature result appears more than once in the report.")
     report = {
@@ -90,16 +123,7 @@ def build_release(benchmark, supplements, jobs):
         "cohort": audit,
         "metrics": json.loads(metrics.to_json(orient="records")),
         "paired_rmse": comparisons,
-        "diagnostics": {
-            "DrugComb": {
-                "family": final_family,
-                "scatter": sample.to_numpy().tolist(),
-                "residuals": {
-                    "counts": counts.tolist(), "edges": edges.tolist(),
-                    "mean": float(errors.mean()), "std": float(errors.std()),
-                },
-            },
-        },
+        "diagnostics": diagnostics,
     }
     write_json(REPORT, report)
     write_json(manifest_path, {

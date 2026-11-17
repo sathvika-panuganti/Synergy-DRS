@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 from rdkit import Chem
 
-from .gene_names import LANDMARK_GENES
 from .research_features import (
     FAMILIES, RELEASE, RELEASE_SCHEMA, ROOT, STRUCTURE_PATH, SYNERGY_THRESHOLD,
     drug_matrix, model_matrix,
@@ -30,17 +29,17 @@ def _lookup_pubchem_smiles(drug_name):
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         if error.code == 404:
-            raise ValueError(f"Could not find '{drug_name}' in PubChem. Check the name or enter its SMILES.") from error
-        raise RuntimeError("PubChem name lookup is temporarily unavailable. Try again or enter SMILES directly.") from error
+            raise ValueError(f"Could not find '{drug_name}'. Check the spelling or choose a suggested drug.") from error
+        raise RuntimeError("Drug name search is unavailable. Try again or paste the drug’s SMILES.") from error
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as error:
-        raise RuntimeError("PubChem name lookup is temporarily unavailable. Check your connection or enter SMILES directly.") from error
+        raise RuntimeError("Drug name search is unavailable. Try again or paste the drug’s SMILES.") from error
 
     properties = payload.get("PropertyTable", {}).get("Properties", [])
     if len(properties) > 1:
-        raise ValueError(f"'{drug_name}' matches multiple PubChem compounds. Use a more specific name or enter SMILES.")
+        raise ValueError(f"More than one drug matched '{drug_name}'. Try a more specific name or paste its SMILES.")
     smiles = properties[0].get("SMILES") if properties else None
     if not smiles:
-        raise ValueError(f"PubChem did not return a usable structure for '{drug_name}'. Enter its SMILES instead.")
+        raise ValueError(f"Could not use the name '{drug_name}'. Try pasting its SMILES.")
     return smiles
 
 
@@ -53,7 +52,7 @@ def _resolve_structure(value, label):
     except ValueError as error:
         raise ValueError(f"{label}: {error}") from error
     if Chem.MolFromSmiles(smiles) is None:
-        raise ValueError(f"PubChem returned an invalid structure for {label.lower()}. Enter SMILES directly.")
+        raise ValueError(f"{label}: Could not use this drug name. Try pasting its SMILES.")
     return smiles, True
 
 
@@ -74,7 +73,7 @@ def load_model():
             if hashlib.sha256(path.read_bytes()).hexdigest() != inputs[path.relative_to(ROOT).as_posix()]:
                 raise ValueError(f"Feature checksum mismatch for {path.name}")
     except (OSError, ValueError, KeyError) as error:
-        raise RuntimeError("The trained model release is unavailable. Install a verified release.") from error
+        raise RuntimeError("The prediction model is unavailable. Please try again later.") from error
     return bundle
 
 
@@ -82,13 +81,13 @@ def predict(drug1_input, drug2_input, cell_line):
     bundle = load_model()
     cell_line = cell_line.strip()
     if cell_line not in bundle["supported_cell_lines"]:
-        raise ValueError(f"'{cell_line}' is not one of the trained cell lines.")
+        raise ValueError("Choose a cell line from the list.")
     original_drug1, original_drug2 = drug1_input.strip(), drug2_input.strip()
     drug1_smiles, drug1_resolved = _resolve_structure(original_drug1, "Drug 1")
     drug2_smiles, drug2_resolved = _resolve_structure(original_drug2, "Drug 2")
     pair1, pair2 = ordered_drugs(drug1_smiles, drug2_smiles)
     if any(drug not in bundle["supported_drugs"] for drug in (pair1, pair2)):
-        raise ValueError("Both drugs must be among the compounds covered by the trained feature maps.")
+        raise ValueError("The model can’t use one or both drugs. Try choosing from the suggestions.")
 
     row = pd.DataFrame({"pair1": [pair1], "pair2": [pair2], "cellline": [cell_line]})
     family_scores = []
@@ -99,12 +98,11 @@ def predict(drug1_input, drug2_input, cell_line):
         entry = bundle["models"][family]
         cells = entry["cells"]
         if cell_encoding == "pca" and cell_line not in cells["lookup"]:
-            warnings.append(f"{family}: {cell_line} has no PCA profile in this release. "
-                            f"The model used zeros for all {cells['width']} cell-line components.")
+            warnings.append(f"{family} had no data about {cell_line} and used zeros in its place.")
         features = model_matrix(drug_matrix(row, family), row.cellline, cells)
         value = float(entry["model"].predict(features)[0])
         if not np.isfinite(value):
-            raise RuntimeError("The model returned an invalid prediction.")
+            raise RuntimeError("Could not get a prediction for these drugs. Try a different pair.")
         family_scores.append({
             "family": family,
             "score": round(value, 4),
@@ -137,30 +135,4 @@ def predict(drug1_input, drug2_input, cell_line):
         "cell_encoding": cell_encoding,
         "cell_encoding_width": bundle["models"][final_family]["cells"]["width"],
         "warnings": warnings,
-        "drs_gene_importance": explain_drs(pair1, pair2, cell_line),
     }
-
-
-def explain_drs(pair1, pair2, cell_line, top_n=10):
-    """Return global DRS feature importance for the model's canonical drug slots.
-
-    The fitted feature importances are shared across all pairs and cell lines.
-    """
-    model = load_model()["models"]["DRS"]["model"]
-    width = len(LANDMARK_GENES)
-    importances = model.feature_importances_
-    drug1_imp = importances[:width]
-    drug2_imp = importances[width:2 * width]
-    combined = (drug1_imp + drug2_imp) / 2.0
-    top_indices = combined.argsort()[::-1][:max(0, top_n)]
-    return [
-        {
-            "rank": rank,
-            "gene": LANDMARK_GENES[index],
-            "gene_index": int(index),
-            "importance": round(float(combined[index]), 6),
-            "drug1_importance": round(float(drug1_imp[index]), 6),
-            "drug2_importance": round(float(drug2_imp[index]), 6),
-        }
-        for rank, index in enumerate(top_indices, start=1)
-    ]
