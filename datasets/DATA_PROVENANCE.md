@@ -1,5 +1,10 @@
 # Assay and feature provenance
 
+This file records where model inputs came from and how the local artifacts
+relate to upstream research data. It is not a grant of redistribution rights.
+Before publishing a repository or derived bundle, review the upstream licenses
+and terms for every included dataset.
+
 The five source tables are the study's processed assay observations under
 `dbs/` in the [author repository](https://github.com/mozaffarilegha/DrugCombinationPrediction_DRS/tree/e59502c184fabbcbfd5cc0a0036208877459c5e9).
 The raw DrugComb and DrugCombDB tables are distinct. Earlier repository
@@ -23,3 +28,31 @@ in the source and is excluded from the classical input.
 The DRS lookup reproduced every vector in the four removed legacy processed
 tables. See the legacy feature parity and benchmark overlap audits in
 `results/research/`.
+
+## How the application uses these files
+
+- `backend/services/research_features.py` loads assay rows and optional
+  cell-line profiles, filters a common eligible cohort, and constructs model
+  matrices.
+- `backend/services/signature_features.py` canonicalizes SMILES and loads the DS
+  and DRS maps.
+- `backend/services/prediction_service.py` verifies feature-file hashes against
+  the release bundle before serving predictions.
+- `backend/services/combination_service.py` rechecks source hashes before using
+  assay rows to compute support and exclude already-observed combinations.
+- `backend/services/train_research.py` records input hashes in each run config;
+  `release_research.py` refuses to export if those inputs have changed.
+
+Do not edit binary arrays or raw CSVs in place. Put changed inputs under new
+versioned paths, rerun the complete evaluation, export a new release, and run
+`python -m backend.verify_release`. A checksum mismatch is a release-integrity
+failure, not a signal to update the manifest by hand.
+
+## Audit artifacts
+
+`results/research/*/config.json` records run settings and input hashes;
+`cohorts.json` records exclusions and eligible row counts; compressed split and
+prediction files allow fold-level reconstruction; `metrics.csv` and
+`paired_rmse.json` contain the published summaries. The top-level
+`results/research/benchmark_overlap.json` and `legacy_feature_parity.json`
+document cross-dataset overlap and migration parity.

@@ -11,6 +11,7 @@ from rdkit import Chem
 
 from .research_features import (
     FAMILIES, RELEASE, RELEASE_SCHEMA, ROOT, STRUCTURE_PATH, SYNERGY_THRESHOLD,
+    FEATURE_UNAVAILABLE_MESSAGE, FeatureUnavailableError,
     drug_matrix, model_matrix,
 )
 from .signature_features import SIGNATURE_MAPS, ordered_drugs
@@ -29,7 +30,7 @@ def _lookup_pubchem_smiles(drug_name):
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         if error.code == 404:
-            raise ValueError(f"Could not find '{drug_name}'. Check the spelling or choose a suggested drug.") from error
+            raise FeatureUnavailableError(FEATURE_UNAVAILABLE_MESSAGE) from error
         raise RuntimeError("Drug name search is unavailable. Try again or paste the drug’s SMILES.") from error
     except (URLError, TimeoutError, OSError, json.JSONDecodeError) as error:
         raise RuntimeError("Drug name search is unavailable. Try again or paste the drug’s SMILES.") from error
@@ -39,7 +40,7 @@ def _lookup_pubchem_smiles(drug_name):
         raise ValueError(f"More than one drug matched '{drug_name}'. Try a more specific name or paste its SMILES.")
     smiles = properties[0].get("SMILES") if properties else None
     if not smiles:
-        raise ValueError(f"Could not use the name '{drug_name}'. Try pasting its SMILES.")
+        raise FeatureUnavailableError(FEATURE_UNAVAILABLE_MESSAGE)
     return smiles
 
 
@@ -49,6 +50,8 @@ def _resolve_structure(value, label):
         return value, False
     try:
         smiles = _lookup_pubchem_smiles(value)
+    except FeatureUnavailableError:
+        raise
     except ValueError as error:
         raise ValueError(f"{label}: {error}") from error
     if Chem.MolFromSmiles(smiles) is None:
@@ -87,7 +90,7 @@ def predict(drug1_input, drug2_input, cell_line):
     drug2_smiles, drug2_resolved = _resolve_structure(original_drug2, "Drug 2")
     pair1, pair2 = ordered_drugs(drug1_smiles, drug2_smiles)
     if any(drug not in bundle["supported_drugs"] for drug in (pair1, pair2)):
-        raise ValueError("The model can’t use one or both drugs. Try choosing from the suggestions.")
+        raise FeatureUnavailableError(FEATURE_UNAVAILABLE_MESSAGE)
 
     row = pd.DataFrame({"pair1": [pair1], "pair2": [pair2], "cellline": [cell_line]})
     family_scores = []

@@ -2,7 +2,9 @@ const $ = (selector) => document.querySelector(selector);
 const API = '/api';
 const FAMILY_COLORS = {Structure: '#789575', DS: '#A8B99A', DRS: '#D18A43'};
 const FAMILY_ORDER = ['Structure', 'DS', 'DRS'];
-const SYNERGISTIC = 'SYNERGISTIC REACTION';
+// UI interpretation uses the returned score; the API's legacy binary label is preserved.
+const interactionType = score => score > 10 ? 'synergistic' : score < -5 ? 'antagonistic' : 'additive';
+const interactionLabel = score => `${interactionType(score)[0].toUpperCase()}${interactionType(score).slice(1)} Interaction`;
 const METRIC_HELP = {
   mse_mean: 'MSE squares each prediction error before averaging. Lower is better.',
   rmse_mean: 'RMSE shows the size of prediction errors in score points. Large errors count more. Lower is better.',
@@ -19,21 +21,32 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, char => ({'&': '
 const display = value => value == null || !Number.isFinite(Number(value)) ? 'N/A' : Number(value).toFixed(4);
 const shorten = (value, limit = 28) => String(value).length > limit ? `${String(value).slice(0, limit - 1)}…` : String(value);
 const drugLabel = (item, side) => item[`drug${side}_label`] || shorten(item[`drug${side}`]);
-const predictionLabel = classification => classification === SYNERGISTIC ? 'Synergy predicted' : 'No synergy predicted';
 
 async function requestJson(path, options, fallback) {
   let response, data;
+  const controller = new AbortController();
+  const callerSignal = options?.signal;
+  const cancel = () => controller.abort();
+  callerSignal?.addEventListener('abort', cancel, {once: true});
+  if (callerSignal?.aborted) cancel();
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 120000);
   try {
-    response = await fetch(`${API}/${path}`, options);
+    response = await fetch(`${API}/${path}`, {...options, signal: controller.signal});
     data = await response.json();
   } catch (error) {
+    if (timedOut) throw new Error('The server is taking too long. Free hosting may be waking up. Try again in a moment.', {cause: error});
     if (error.name === 'AbortError') throw error;
     throw new Error(fallback, {cause: error});
+  } finally {
+    clearTimeout(timeout);
+    callerSignal?.removeEventListener('abort', cancel);
   }
   if (!response.ok) {
     const message = response.status === 404 || response.status === 405 ? fallback : data?.error || fallback;
     const error = new Error(message);
     error.status = response.status;
+    error.code = data?.code;
     throw error;
   }
   return data;
@@ -50,14 +63,24 @@ function savePreference(key, value) {
 $('#theme').addEventListener('click', () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('#theme').setAttribute('aria-pressed', String(dark));
   savePreference('synergy-theme', dark ? 'dark' : 'light');
 });
 document.documentElement.dataset.theme = readPreference('synergy-theme') || 'light';
+$('#theme').setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
 
 /* Optional accounts and prediction history. */
 let currentUser = null;
 let accountMode = 'signup';
 let historyRequest;
+let nextHistoryPage;
+let predictionRetry;
+let historyRecords = [];
+let historyBusy = false;
+let logoutBusy = false;
+let guestStorageFailed = false;
+const guestHistoryKey = 'synergy-guest-history-v1';
+let guestHistory = readGuestHistory();
 const accountDialog = $('#account-dialog');
 const accountPromptKey = 'synergy-account-prompt-seen';
 
@@ -78,12 +101,15 @@ function setAccountMode(mode) {
   $('#account-switch-copy').textContent = signup ? 'Already have an account?' : 'New to Synergy DRS?';
   $('#account-switch').textContent = signup ? 'Log in' : 'Create account';
   $('#account-password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#account-password').minLength = 8;
   $('#account-password-hint').hidden = !signup;
   $('#account-skip').hidden = !signup;
   $('#account-error').hidden = true;
 }
 
 function openAccount(mode = 'signup') {
+  accountDialog.classList.remove('history-mode');
+  $('#account-eyebrow').textContent = 'SYNERGY DRS ACCOUNT';
   $('#account-forms').hidden = false;
   $('#account-history').hidden = true;
   setAccountMode(mode);
@@ -93,8 +119,8 @@ function openAccount(mode = 'signup') {
 
 function updateAccountButton() {
   const button = $('#account-button');
-  button.textContent = currentUser ? 'History' : 'Log in';
-  button.setAttribute('aria-label', currentUser ? `Prediction history for ${currentUser.username}` : 'Log in or create an account');
+  button.textContent = currentUser ? 'Log out' : 'Log in';
+  button.setAttribute('aria-label', currentUser ? 'Log out' : 'Log in or create an account');
 }
 
 async function loadAccount() {
@@ -111,51 +137,183 @@ async function showHistory() {
   const list = $('#history-list');
   $('#account-forms').hidden = true;
   $('#account-history').hidden = false;
-  $('#account-title').textContent = 'Prediction history';
-  $('#account-intro').textContent = `Saved to ${currentUser.username}'s account.`;
+  accountDialog.classList.add('history-mode');
+  $('#account-eyebrow').textContent = 'YOUR RESEARCH WORKSPACE';
+  $('#account-title').textContent = 'Prediction History';
+  $('#account-intro').textContent = currentUser
+    ? `Saved to ${currentUser.username}'s account.`
+    : 'Guest predictions are saved in this browser. Account history is stored separately.';
   $('#logout-error').hidden = true;
+  $('#account-logout').hidden = !currentUser;
+  $('#history-confirm').hidden = true;
   status.textContent = 'Loading your predictions…';
   list.replaceChildren();
-  accountDialog.showModal();
+  historyRecords = [];
+  $('#history-table-wrap').hidden = true;
+  $('#history-clear').disabled = true;
+  nextHistoryPage = null;
+  $('#history-more').hidden = true;
+  if (!accountDialog.open) accountDialog.showModal();
+  $('#account-close').focus();
+  if (currentUser) await loadHistoryPage();
+  else { historyRecords = [...guestHistory]; renderHistory(); }
+}
 
+function readGuestHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(guestHistoryKey) || '[]');
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(item => item && typeof item.id === 'string' &&
+      ['drug1', 'drug2', 'cell_line'].every(key => typeof item[key] === 'string' && item[key].length <= 1024) &&
+      typeof item.score === 'number' && Number.isFinite(item.score) &&
+      typeof item.created_at === 'string' && Number.isFinite(Date.parse(item.created_at)))
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  } catch { guestStorageFailed = true; return []; }
+}
+
+function persistGuestHistory() {
+  try {
+    localStorage.setItem(guestHistoryKey, JSON.stringify(guestHistory));
+    guestStorageFailed = false;
+  } catch { guestStorageFailed = true; }
+}
+
+function saveGuestPrediction(inputs, data, id) {
+  if (guestHistory.some(item => item.id === id)) return;
+  guestHistory.unshift({id, ...inputs, score: data.score, created_at: new Date().toISOString()});
+  persistGuestHistory();
+}
+
+function renderHistory() {
+  $('#history-list').innerHTML = historyRecords.map(item => `<tr class="history-item">
+    <td>${escapeHtml(new Date(item.created_at).toLocaleString())}</td>
+    <td class="history-drug">${escapeHtml(item.drug1)}</td><td class="history-drug">${escapeHtml(item.drug2)}</td>
+    <td>${escapeHtml(item.cell_line)}</td><td><strong>${display(item.score)}</strong>
+      ${item.selected_model ? `<small>${escapeHtml(item.selected_model)}</small>` : ''}</td>
+    <td><span class="interaction-badge ${interactionType(item.score)}">${interactionLabel(item.score)}</span></td>
+    <td><div class="history-row-actions"><button type="button" class="account-button" data-history-action="reuse" data-id="${escapeHtml(item.id)}">Use Again</button>
+      <button type="button" class="text-button" data-history-action="delete" data-id="${escapeHtml(item.id)}" aria-label="Delete prediction for ${escapeHtml(item.drug1)} and ${escapeHtml(item.drug2)}">Delete</button></div></td>
+  </tr>`).join('');
+  $('#history-table-wrap').hidden = !historyRecords.length;
+  $('#history-clear').disabled = historyBusy || (!historyRecords.length && !nextHistoryPage);
+  $('#history-status').textContent = (historyRecords.length
+    ? 'Newest predictions first. Use Again restores the inputs for you to review.'
+    : 'No prediction history available yet.') +
+    (!currentUser && guestStorageFailed ? ' Browser storage is unavailable; changes are available for this visit only and may not persist after refresh.' : '');
+}
+
+async function loadHistoryPage() {
+  const status = $('#history-status');
+  const list = $('#history-list');
+  const more = $('#history-more');
+  const before = nextHistoryPage;
+  more.disabled = true;
   historyRequest?.abort();
   historyRequest = new AbortController();
   const {signal} = historyRequest;
+  const user = currentUser;
   try {
-    const {history} = await accountRequest('history', {signal});
-    if (signal.aborted) return;
-    status.textContent = history.length
-      ? 'Choose a saved prediction to fill in the form.'
-      : 'No predictions saved yet.';
-    list.innerHTML = history.map(({drug1, drug2, cell_line, created_at, score, classification}) => `
-      <button class="history-item" type="button" data-drug1="${escapeHtml(drug1)}" data-drug2="${escapeHtml(drug2)}" data-cell-line="${escapeHtml(cell_line)}">
-        <span><b>${escapeHtml(drug1)} + ${escapeHtml(drug2)}</b>
-          <small>${escapeHtml(cell_line)} · ${new Date(created_at).toLocaleString()}</small></span>
-        <strong>${display(score)}</strong><small>${predictionLabel(classification)}</small>
-      </button>`).join('');
+    const path = before ? `history?before=${encodeURIComponent(before)}` : 'history';
+    const {history, next_before} = await accountRequest(path, {
+      signal,
+      headers: {'X-Synergy-Account': user.id},
+    });
+    if (signal.aborted || currentUser !== user) return;
+    nextHistoryPage = next_before;
+    more.hidden = !next_before;
+    historyRecords.push(...history);
+    renderHistory();
   } catch (error) {
     if (signal.aborted) return;
-    if (error.status === 401) {
+    if (error.status === 401 || error.status === 409) {
       currentUser = null;
+      predictionRetry = null;
+      list.replaceChildren();
       updateAccountButton();
       openAccount('login');
       showAccountError($('#account-error'), error);
       return;
     }
     status.textContent = error.message;
+  } finally {
+    if (!signal.aborted) more.disabled = false;
   }
 }
 
+async function removeHistory(recordId = null) {
+  if (historyBusy) return;
+  historyBusy = true;
+  const user = currentUser;
+  $('#logout-error').hidden = true;
+  const controls = [...$('#account-history').querySelectorAll('button')];
+  controls.forEach(button => { button.disabled = true; });
+  try {
+    if (user) {
+      await accountRequest(recordId === null ? 'history/clear' : 'history/delete', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Synergy-Account': user.id},
+        body: JSON.stringify(recordId === null ? {} : {id: Number(recordId)}),
+      });
+      if (currentUser !== user || !accountDialog.open) return;
+    } else {
+      guestHistory = recordId === null ? [] : guestHistory.filter(item => item.id !== recordId);
+      persistGuestHistory();
+    }
+    $('#history-confirm').hidden = true;
+    if (user) {
+      // Reload from the first page so deletion cannot strand a paginated record.
+      historyRecords = [];
+      nextHistoryPage = null;
+      renderHistory();
+      await loadHistoryPage();
+    } else {
+      historyRecords = [...guestHistory];
+      renderHistory();
+    }
+    $('#history-clear').focus();
+    if ($('#history-clear').disabled) $('#account-close').focus();
+  } catch (error) {
+    showAccountError($('#logout-error'), error);
+  } finally {
+    historyBusy = false;
+    controls.forEach(button => { button.disabled = false; });
+    $('#history-clear').disabled = !historyRecords.length && !nextHistoryPage;
+  }
+}
+
+$('#view-history').addEventListener('click', async () => { await accountReady; showHistory(); });
+$('#history-clear').addEventListener('click', () => {
+  $('#history-confirm').hidden = false;
+  $('#history-cancel').focus();
+});
+$('#history-cancel').addEventListener('click', () => {
+  $('#history-confirm').hidden = true;
+  $('#history-clear').focus();
+});
+$('#history-confirm-clear').addEventListener('click', () => removeHistory());
 $('#account-button').addEventListener('click', () => {
-  if (currentUser) showHistory();
+  if (currentUser) logoutAccount($('#header-account-error'));
   else openAccount('login');
 });
 $('#account-close').addEventListener('click', () => accountDialog.close());
 $('#account-skip').addEventListener('click', () => accountDialog.close());
+$('#history-more').addEventListener('click', loadHistoryPage);
+accountDialog.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  const controls = [...accountDialog.querySelectorAll('button, input, select, a[href], [tabindex]')]
+    .filter(control => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length);
+  const first = controls[0], last = controls.at(-1);
+  if ((event.shiftKey && document.activeElement === first) ||
+      (!event.shiftKey && document.activeElement === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+});
 accountDialog.addEventListener('close', () => {
   historyRequest?.abort();
   $('#history-list').replaceChildren();
   $('#account-password').value = '';
+  $('#history-confirm').hidden = true;
 });
 $('#account-switch').addEventListener('click', () => setAccountMode(accountMode === 'signup' ? 'login' : 'signup'));
 $('#account-form').addEventListener('submit', async event => {
@@ -177,6 +335,7 @@ $('#account-form').addEventListener('submit', async event => {
       }),
     });
     currentUser = user;
+    predictionRetry = null;
     updateAccountButton();
     accountDialog.close();
   } catch (error) {
@@ -187,33 +346,54 @@ $('#account-form').addEventListener('submit', async event => {
     submit.textContent = accountMode === 'signup' ? 'Create account' : 'Log in';
   }
 });
-$('#account-logout').addEventListener('click', async event => {
-  const button = event.currentTarget;
-  const errorBox = $('#logout-error');
-  button.disabled = true;
+async function logoutAccount(errorBox) {
+  if (logoutBusy || !currentUser) return;
+  logoutBusy = true;
+  const user = currentUser;
+  const buttons = [$('#account-button'), $('#account-logout')];
+  buttons.forEach(button => { button.disabled = true; });
   errorBox.hidden = true;
   try {
-    await accountRequest('logout', {method: 'POST'});
+    await accountRequest('logout', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-Synergy-Account': user.id},
+      body: '{}',
+    });
     currentUser = null;
+    historyRequest?.abort();
+    historyRecords = [];
+    $('#header-account-error').hidden = true;
+    $('#logout-error').hidden = true;
+    predictionRetry = null;
     updateAccountButton();
-    accountDialog.close();
+    if (accountDialog.open) accountDialog.close();
   } catch (error) {
     showAccountError(errorBox, error);
   } finally {
-    button.disabled = false;
+    logoutBusy = false;
+    buttons.forEach(button => { button.disabled = false; });
   }
-});
+}
+$('#account-logout').addEventListener('click', () => logoutAccount($('#logout-error')));
 $('#history-list').addEventListener('click', event => {
-  const item = event.target.closest('.history-item');
+  const action = event.target.closest('[data-history-action]');
+  if (!action || historyBusy) return;
+  const item = historyRecords.find(record => String(record.id) === action.dataset.id);
   if (!item) return;
-  $('#drug1').value = item.dataset.drug1;
-  $('#drug2').value = item.dataset.drug2;
-  selectPredictionCellLine(item.dataset.cellLine);
+  if (action.dataset.historyAction === 'delete') { removeHistory(String(item.id)); return; }
+  $('#drug1').value = item.drug1;
+  $('#drug2').value = item.drug2;
+  selectPredictionCellLine(item.cell_line);
+  $('#suggestions1').replaceChildren();
+  $('#suggestions2').replaceChildren();
+  $('#prediction-result').className = 'result hidden';
+  $('#prediction-result').replaceChildren();
+  $('#prediction-interpretation').hidden = true;
   accountDialog.close();
   $('#drug1').focus({preventScroll: true});
   $('#predict-form').scrollIntoView({behavior: 'smooth', block: 'center'});
 });
-loadAccount();
+const accountReady = loadAccount();
 
 /* ------------------------------------------------------------------ */
 /* Options, suggestions, and pooled combination examples               */
@@ -227,9 +407,7 @@ async function loadOptions() {
     fillCellLines(data.cell_lines);
   };
   try {
-    const response = await fetch(`${API}/options`);
-    if (!response.ok) throw new Error('Options API is unavailable');
-    apply(await response.json());
+    apply(await requestJson('options', {}, 'Options API is unavailable'));
   } catch (error) {
     $('#cell-line').innerHTML = '<option value="">Could not load cell lines</option>';
     $('#explorer-cell-line').innerHTML = '<option value="">Could not load cell lines</option>';
@@ -276,6 +454,14 @@ function bindSuggestions(inputId, boxId) {
     if (!choice) return;
     input.value = choice.dataset.name;
     box.innerHTML = '';
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Escape') box.replaceChildren();
+  });
+  input.closest('label').addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (document.activeElement !== input && !box.contains(document.activeElement)) box.replaceChildren();
+    }, 0);
   });
 }
 
@@ -384,6 +570,7 @@ $('#predict-form').addEventListener('submit', async event => {
   const button = $('#predict-form button[type="submit"]');
   if (button.disabled) return;
   result.className = 'result';
+  $('#prediction-interpretation').hidden = true;
   result.innerHTML = '<span class="spinner" aria-hidden="true"></span> Getting your prediction…';
   button.disabled = true;
   try {
@@ -392,23 +579,53 @@ $('#predict-form').addEventListener('submit', async event => {
       drug2: $('#drug2').value,
       cell_line: $('#cell-line').value,
     };
+    await accountReady;
+    const user = currentUser;
+    const signature = JSON.stringify([user?.id, payload]);
+    if (predictionRetry?.signature !== signature) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const key = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      predictionRetry = {signature, key};
+    }
+    const attempt = predictionRetry;
     await new Promise(resolve => setTimeout(resolve, 2000));
+    if (currentUser !== user) throw new Error('Your session changed. Please submit the prediction again.');
     const data = await requestJson('predict', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      credentials: user ? 'same-origin' : 'omit',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': attempt.key,
+        ...(user ? {'X-Synergy-Account': user.id} : {}),
+      },
       body: JSON.stringify(payload),
     }, 'Could not get a prediction. Please try again.');
+    if (predictionRetry === attempt) predictionRetry = null;
+    if (typeof data.score !== 'number' || !Number.isFinite(data.score)) {
+      throw new Error('The prediction service returned an invalid score. Please try again.');
+    }
     renderPrediction(result, data);
+    if (!user) {
+      saveGuestPrediction(payload, data, attempt.key);
+      if (guestStorageFailed) {
+        result.insertAdjacentHTML('beforeend', '<p class="notice">Your prediction is available. Browser storage is unavailable, so guest history may not persist after refresh.</p>');
+      }
+    }
   } catch (error) {
-    result.className = 'result error';
-    result.textContent = error.message;
+    if (error.code === 'missing_features') {
+      result.className = 'result unavailable';
+      result.innerHTML = '<strong>Prediction Unavailable</strong><p>We do not have the required biological features for one or both drugs in our current dataset. The model cannot generate a prediction for this combination.</p><p class="notice">Our model depends on stored drug and biological features, including DRS signatures. Check the drug names or choose a suggested drug; a chemical structure alone cannot replace missing biological features.</p>';
+    } else {
+      result.className = 'result error';
+      result.textContent = error.message;
+    }
   } finally {
     button.disabled = false;
   }
 });
 
 function renderPrediction(result, data) {
-  const synergistic = data.classification === SYNERGISTIC;
+  const category = interactionType(data.score);
   const usedNameLookup = data.drug1_resolved || data.drug2_resolved;
   const families = data.family_scores || [];
   const warnings = (data.warnings || []).map(warning =>
@@ -416,7 +633,7 @@ function renderPrediction(result, data) {
   const cards = families.map(item => `
     <div class="model-score ${item.final ? 'final' : ''}" style="--family-color:${FAMILY_COLORS[item.family] || 'var(--accent)'}">
       <span class="model-score-name">${escapeHtml(item.family)}${item.final ? '<em>MAIN MODEL</em>' : ''}</span>
-      <b>${display(item.score)}</b>
+      <b>${display(item.score)}</b><small>${interactionLabel(item.score)}</small>
     </div>`).join('');
   result.innerHTML = `
     <div class="result-main">
@@ -426,7 +643,7 @@ function renderPrediction(result, data) {
         <span class="result-unit">${escapeHtml(data.selected_model || data.model)}</span>
         <p class="result-model">Higher scores mean more predicted synergy.</p>
       </div>
-      <span class="classification ${synergistic ? 'positive' : 'negative'}">${predictionLabel(data.classification)}</span>
+      <span class="classification interaction-badge ${category}">${interactionLabel(data.score)}</span>
     </div>
     <div class="result-details">
       <span><b>Drug 1</b>${escapeHtml(shorten(data.drug1_input || data.drug1_smiles, 40))}</span>
@@ -440,6 +657,12 @@ function renderPrediction(result, data) {
         : '<p class="notice">Scores from the other models are unavailable.</p>'}
     </div>
     ${usedNameLookup ? '<small class="result-model">PubChem matched the drug name to its chemical structure.</small>' : ''}`;
+  for (const indicator of document.querySelectorAll('[data-interaction]')) {
+    const active = indicator.dataset.interaction === category;
+    indicator.classList.toggle('is-current', active);
+    indicator.querySelector('.current-category').hidden = !active;
+  }
+  $('#prediction-interpretation').hidden = false;
 }
 
 /* ------------------------------------------------------------------ */
@@ -505,9 +728,7 @@ function normaliseReportRow(row, report) {
 }
 
 async function loadMetrics() {
-  const response = await fetch(`${API}/dashboard`);
-  if (!response.ok) throw new Error('Dashboard API unavailable');
-  const {report} = await response.json();
+  const {report} = await requestJson('dashboard', {}, 'Dashboard API unavailable');
   const rows = (report?.metrics || []).map(row => normaliseReportRow(row, report));
   renderSummaryCard(rows, report);
   renderComparisonTable(rows);

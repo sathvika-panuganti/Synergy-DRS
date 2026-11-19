@@ -1,6 +1,4 @@
-"""WSGI entry point for production hosts such as Render or Gunicorn."""
-from pathlib import Path
-import sys
+"""Production Gunicorn entry point."""
+from .app import create_app
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from app import app  # noqa: E402
+app = create_app(production=True)

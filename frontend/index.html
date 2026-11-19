@@ -5,22 +5,32 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Synergy DRS | Research Portal</title>
+    <meta name="description" content="Explore experimental drug-combination synergy predictions, model evaluation, and research rankings. Research use only; not medical advice.">
+    <link rel="icon" type="image/png" href="images/reference-logo-light.png">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
-    <header><a class="brand" href="#top"><span class="brand-icon">S</span><span>Synergy<span
+    <header><a class="brand" href="#top"><span class="brand-icon" aria-hidden="true">
+                <img class="reference-logo-light" src="images/reference-logo-light.png" alt="" width="45" height="45">
+                <img class="reference-logo-dark" src="images/reference-logo-dark.png" alt="" width="45" height="45">
+            </span><span>Synergy<span
                     class="muted">PREDICTOR</span><small>CANCER RESEARCH TOOL</small></span></a>
         <span class="header-caption">Drug combination research</span>
         <div class="header-actions">
             <nav aria-label="Main navigation"><a href="#top">Home</a><a href="#predict">Prediction</a><a
                     href="#performance">Performance</a><a href="#about">About</a></nav>
             <button id="account-button" class="account-button" type="button">Log in</button>
-            <button id="theme" class="icon-button" aria-label="Toggle theme">◐</button>
+            <button id="theme" class="icon-button" aria-label="Toggle theme" aria-pressed="false">◐</button>
         </div>
+        <p id="header-account-error" class="account-error" role="alert" hidden></p>
     </header>
     <main id="top">
         <section class="hero">
+            <div class="hero-dna" aria-hidden="true">
+                <img class="reference-dna-light" src="images/reference-dna-full-light.png" alt="" width="455" height="348">
+                <img class="reference-dna-dark" src="images/reference-dna-full-dark.png" alt="" width="453" height="345">
+            </div>
             <svg class="hero-motif" viewBox="0 0 1400 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true"
                 focusable="false">
                 <g fill="none" stroke="currentColor" stroke-width="1.4">
@@ -37,10 +47,6 @@
                     <circle cx="754" cy="46" r="5" />
                     <circle cx="900" cy="108" r="6" />
                 </g>
-                <g fill="none" stroke="currentColor" stroke-width="4">
-                    <path
-                        d="M958 -8C838 85 836 158 952 212S1090 278 1080 305M1083 -8C1169 86 1118 155 1010 211S883 276 880 305" />
-                </g>
             </svg>
             <div><span class="eyebrow">DRUG COMBINATION RESEARCH</span>
                 <h1>Explore drug synergy</h1>
@@ -48,7 +54,7 @@
                 <a class="button primary" href="#predict">Try a prediction <span aria-hidden="true">→</span></a>
             </div>
             <div class="hero-card">
-                <div class="orb" aria-hidden="true">✳</div><span>RESEARCH DATA</span>
+                <img class="research-photo" src="images/reference-lab.jpg" alt="" width="320" height="77"><span>RESEARCH DATA</span>
                 <h3>Five research datasets</h3>
                 <p>See how well the models predicted results from five sets of lab data.</p>
                 <a href="#performance">See model results →</a>
@@ -61,13 +67,30 @@
                 </ul>
             </div>
         </section>
+        <section class="panel drs-info" aria-labelledby="drs-importance-title">
+            <span class="best-icon" aria-hidden="true">✣</span>
+            <div><span class="eyebrow">FROM FEATURES TO INTERACTIONS</span>
+                <h2 id="drs-importance-title">Why Drug Resistance Signatures (DRS) Matter</h2>
+                <p><strong>DRS capture gene-expression differences between drug-sensitive and drug-resistant cancer
+                    cells exposed to the same drug.</strong> Unlike conventional drug signatures, which compare treated
+                    and untreated cells, DRS focus on resistance-associated biological responses. This context can help
+                    researchers prioritize combinations that may address drug resistance.</p>
+                <p>Our XGBoost predictor combines the stored DRS features for both drugs with the selected cell-line
+                    encoding to estimate an interaction score. DRS are biological input features, rather than the score itself.</p>
+                <a class="paper-reference" href="https://doi.org/10.3389/fphar.2025.1614758" target="_blank" rel="noopener noreferrer">Base paper: Mozaffarilegha &amp; Gharaghani (2025) <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
+            </div>
+        </section>
         <section id="predict" class="section">
             <div class="section-heading prediction-heading">
                 <div><span class="eyebrow">01 / PREDICT</span>
                     <h2>Drug Synergy Prediction</h2>
                     <p>Enter two drugs and choose the lab-grown cells to use in the prediction.</p>
                 </div>
-                <span id="model-ready" class="model-ready" hidden>Model ready</span>
+                <div class="prediction-actions">
+                    <span id="model-ready" class="model-ready" hidden>Model ready</span>
+                    <button id="view-history" class="account-button" type="button" aria-haspopup="dialog"
+                        aria-controls="account-dialog">View History</button>
+                </div>
             </div>
             <div class="workspace">
                 <form id="predict-form" class="panel">
@@ -91,8 +114,45 @@
                     <button class="button primary full" type="submit">Predict synergy
                         <span>→</span></button>
                     <div id="prediction-result" role="status" class="result hidden"></div>
+                    <section id="prediction-interpretation" class="prediction-interpretation"
+                        aria-labelledby="interpretation-title" hidden>
+                        <h3 id="interpretation-title">Understanding Your Prediction</h3>
+                        <div class="interaction-grid">
+                            <div class="interaction-indicator synergistic" data-interaction="synergistic">
+                                <strong>Synergistic Interaction</strong><b>Score &gt; 10</b>
+                                <p>The drug combination is classified as synergistic.</p>
+                                <span class="current-category" hidden>Current prediction</span>
+                            </div>
+                            <div class="interaction-indicator additive" data-interaction="additive">
+                                <strong>Additive Interaction</strong><b>−5 ≤ Score ≤ 10</b>
+                                <p>The drug combination is classified as additive.</p>
+                                <span class="current-category" hidden>Current prediction</span>
+                            </div>
+                            <div class="interaction-indicator antagonistic" data-interaction="antagonistic">
+                                <strong>Antagonistic Interaction</strong><b>Score &lt; −5</b>
+                                <p>The drug combination is classified as antagonistic.</p>
+                                <span class="current-category" hidden>Current prediction</span>
+                            </div>
+                        </div>
+                        <p class="footnote">These are project-defined interpretation thresholds, not universal clinical
+                            standards. Scores of −5 and 10 are both additive.</p>
+                    </section>
                 </form>
             </div>
+            <section class="panel drs-info model-rationale" aria-labelledby="drs-choice-title">
+                <span class="best-icon" aria-hidden="true">◎</span>
+                <div><span class="eyebrow">OUR FINAL APPROACH</span>
+                    <h2 id="drs-choice-title">Why We Chose the DRS Model</h2>
+                    <p>The project uses XGBoost with DRS as its final approach to drug combination response prediction.
+                        Each drug contributes a 165-value resistance signature; these features and a cell-line encoding
+                        support systematic analysis of combination interaction scores.</p>
+                    <p>The repository evaluates Structure, DS, and DRS features with XGBoost and other estimators.
+                        Its DrugComb evaluation keeps drug pairs together across 10 repeats of five-fold testing.
+                        DRS is the selected approach; the results do not show it outperforming every alternative.
+                        <a href="#performance">Explore the model comparisons →</a>
+                    </p>
+                </div>
+            </section>
             <div class="recommendation-section">
                 <div class="section-heading">
                     <div><span class="eyebrow">EXAMPLES FROM LAB TESTS</span>
@@ -114,7 +174,8 @@
             <div class="section-heading">
                 <span class="eyebrow">EXPLORE COMBINATIONS</span>
                 <h2 id="explorer-heading">Find top drug pairs</h2>
-                <p>Choose a cell line to rank drug pairs by predicted synergy. Rankings aren’t saved.</p>
+                <p>Choose a cell line to rank drug pairs by predicted Synergistic Combinations. Rankings aren’t saved.
+                </p>
             </div>
             <div class="panel explorer-panel">
                 <form id="explorer-form" class="explorer-controls">
@@ -176,9 +237,11 @@
                             <option value="spearman_mean">Spearman</option>
                         </select></label>
                 </div>
-                <p id="metric-help" class="footnote">R² shows how well the model explains differences in measured scores. Higher is better.</p>
+                <p id="metric-help" class="footnote">R² shows how well the model explains differences in measured
+                    scores. Higher is better.</p>
                 <div class="single-chart">
-                    <p id="chart-note" class="notice" hidden>Choose one dataset to see the chart. See the table below to compare all datasets.</p>
+                    <p id="chart-note" class="notice" hidden>Choose one dataset to see the chart. See the table below to
+                        compare all datasets.</p>
                     <div id="comparison-chart" class="chart-svg" role="img" aria-label="Model performance comparison">
                     </div>
                 </div>
@@ -193,15 +256,18 @@
                     <div id="family-chart" class="chart-svg"></div>
                 </figure>
                 <figure class="figure-card">
-                    <figcaption><b>Figure 2.</b> Measured and predicted synergy. Dots on the dashed line are exact matches.</figcaption>
+                    <figcaption><b>Figure 2.</b> Measured and predicted synergy. Dots on the dashed line are exact
+                        matches.</figcaption>
                     <div id="scatter-chart" class="chart-svg"></div>
                 </figure>
                 <figure class="figure-card wide">
-                    <figcaption><b>Figure 3.</b> How often predictions were too low or too high. Zero means an exact match.</figcaption>
+                    <figcaption><b>Figure 3.</b> How often predictions were too low or too high. Zero means an exact
+                        match.</figcaption>
                     <div id="residual-chart" class="chart-svg"></div>
                 </figure>
                 <figure class="figure-card wide">
-                    <figcaption><b>Figure 4.</b> R² scores for Structure, DS, and DRS across the five datasets.</figcaption>
+                    <figcaption><b>Figure 4.</b> R² scores for Structure, DS, and DRS across the five datasets.
+                    </figcaption>
                     <div id="dataset-chart" class="chart-svg"></div>
                 </figure>
             </div>
@@ -233,10 +299,33 @@
             </details>
         </section>
     </main>
-    <footer id="about">Synergy-DRS <span>For research</span></footer>
+    <footer id="about" class="project-footer">
+        <div class="footer-grid">
+            <section><span class="eyebrow">ABOUT THE PROJECT</span>
+                <h3>Drug Synergy Prediction</h3>
+                <p>A machine learning-based platform designed to predict and interpret drug combination interactions
+                    using drug-related and biological features.</p>
+            </section>
+            <section><span class="eyebrow">OUR FINAL MODEL</span>
+                <h3>DRS-Based Prediction</h3>
+                <p>Our final prediction approach uses the project’s DRS model to estimate drug interaction scores and
+                    classify combinations as synergistic, additive, or antagonistic.</p>
+            </section>
+            <section><span class="eyebrow">QUICK OVERVIEW</span>
+                <ul>
+                    <li>Drug Combination Prediction</li>
+                    <li>DRS Score Interpretation</li>
+                    <li>Biological Feature-Based Analysis</li>
+                    <li>Prediction History</li>
+                </ul>
+            </section>
+        </div>
+        <p class="footer-disclaimer">Predictions are intended for research and educational use and should not be
+            implemented Directly.</p>
+    </footer>
     <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title" aria-describedby="account-intro">
         <div class="account-dialog-head">
-            <div><span class="eyebrow">SYNERGY DRS ACCOUNT</span>
+            <div><span id="account-eyebrow" class="eyebrow">SYNERGY DRS ACCOUNT</span>
                 <h2 id="account-title">Create your account</h2>
             </div>
             <button id="account-close" class="icon-button" type="button" aria-label="Close">×</button>
@@ -247,8 +336,9 @@
                 <label>Username<input id="account-username" name="username" minlength="3" maxlength="32"
                         autocomplete="username" required></label>
                 <label>Password<input id="account-password" name="password" type="password" minlength="8"
-                        autocomplete="new-password" aria-describedby="account-password-hint" required><small
-                        id="account-password-hint">Use at least 8 characters.</small></label>
+                        maxlength="256" autocomplete="new-password" aria-describedby="account-password-hint"
+                        required><small id="account-password-hint">Use at least 8 characters. A passphrase works
+                        well.</small></label>
                 <p id="account-error" class="account-error" role="alert" hidden></p>
                 <button id="account-submit" class="button primary full" type="submit">Create account</button>
             </form>
@@ -259,9 +349,35 @@
         </div>
         <div id="account-history" hidden>
             <p id="history-status" class="notice" role="status"></p>
-            <div id="history-list" class="history-list"></div>
+            <div id="history-table-wrap" class="table-wrap history-table" role="region" aria-label="Saved predictions"
+                tabindex="0" hidden>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Date &amp; Time</th>
+                            <th scope="col">Drug 1</th>
+                            <th scope="col">Drug 2</th>
+                            <th scope="col">Cell Line</th>
+                            <th scope="col">Predicted Score</th>
+                            <th scope="col">Interaction Type</th>
+                            <th scope="col">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-list"></tbody>
+                </table>
+            </div>
+            <button id="history-more" class="text-button" type="button" hidden>Load older predictions</button>
+            <div class="history-controls"><button id="history-clear" class="text-button" type="button" disabled>Clear
+                    History</button>
+                <button id="account-logout" class="text-button" type="button">Log out</button>
+            </div>
+            <div id="history-confirm" class="history-confirm" role="group" aria-labelledby="history-confirm-label"
+                hidden>
+                <p id="history-confirm-label">Clear all predictions in this history? This cannot be undone.</p>
+                <button id="history-cancel" class="account-button" type="button">Cancel</button>
+                <button id="history-confirm-clear" class="button primary" type="button">Yes, clear history</button>
+            </div>
             <p id="logout-error" class="account-error" role="alert" hidden></p>
-            <button id="account-logout" class="text-button" type="button">Log out</button>
         </div>
     </dialog>
     <script src="script.js"></script>

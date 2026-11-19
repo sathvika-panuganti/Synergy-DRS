@@ -4,20 +4,52 @@ Synergy-DRS estimates drug-combination synergy for supported compounds and cell
 lines. The website returns predictions from three XGBoost models trained on the
 same DrugComb observations with Structure, DS, or DRS drug features.
 
+> Research software only. Predictions are experimental results, not medical
+> advice or a substitute for laboratory or clinical validation.
+
+## Documentation
+
+- [Project guide](PROJECT_GUIDE.md): architecture, execution flows, source-file
+  map, model evaluation, and a recommended reading order.
+- [Deployment guide](DEPLOYMENT.md): local verification, Render deployment,
+  database migration, backups, and production checks.
+- [Data provenance](datasets/DATA_PROVENANCE.md): upstream datasets, checksums,
+  local formats, and reproducibility boundaries.
+- [Drug feature maps](datasets/signatures/README.md): DS, DRS, and Structure
+  feature artifacts used during training and inference.
+
+## How the application fits together
+
+```text
+Browser (frontend/index.html + script.js)
+    -> Flask routes (backend/app.py and backend/api/prediction.py)
+    -> validation, sessions, and rate limits
+    -> prediction/ranking services
+    -> verified XGBoost bundle + feature maps
+    -> JSON response and browser rendering
+
+Accounts and history -> SQLite locally or PostgreSQL in production
+Research training    -> benchmark artifacts -> release exporter -> website bundle/report
+```
+
 ## Run the website
 
 Use Python 3.11 from the repository root. The checked-in CPU model bundle,
-release manifest, and evaluation report are required.
+release manifest, and evaluation report are required. On Windows:
 
 ```powershell
-python -m pip install -r backend/requirements.txt
-python -m backend.verify_release
-python -m backend.app
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.venv\Scripts\python.exe -m backend.verify_release
+.venv\Scripts\python.exe -m backend.app
 ```
 
 Open http://127.0.0.1:5000. The API serves options at `GET /api/options`,
 evaluation at `GET /api/dashboard`, and predictions at `POST /api/predict`.
 A prediction requires string fields `drug1`, `drug2`, and `cell_line`.
+API clients can send an `Idempotency-Key` header (16–80 ASCII letters, digits,
+underscores, or hyphens) and reuse it for retries of the same signed-in
+submission. Logout uses `POST /api/logout` with a JSON body of `{}`.
 The API accepts SMILES or drug names. Names require PubChem access.
 The interface is for research predictions.
 
@@ -26,14 +58,43 @@ running when you updated the code, restart it so the new API routes load.
 Accounts are optional. The local SQLite database stores password hashes and
 signed-in prediction history in `backend/instance/accounts.sqlite3`.
 
+Run the release smoke test and account tests before changing application code:
+
+```powershell
+.venv\Scripts\python.exe -m backend.verify_release
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The first command verifies static files, health, options, dashboard data,
+supported predictions, drug-order invariance, invalid-input handling, and
+combination rankings. The second checks account, session, history, rate-limit,
+and database behavior. PostgreSQL cases run only when
+`SYNERGY_TEST_POSTGRES_URL` points to a disposable test database.
+
+## Main API endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Check the model, data, report, and database. |
+| `GET` | `/api/options` | Return supported drugs, cell lines, and examples. |
+| `GET` | `/api/dashboard` | Return the versioned evaluation report. |
+| `POST` | `/api/predict` | Score a drug pair for one supported cell line. |
+| `POST` | `/api/rank-combinations` | Rank supported drug pairs for a cell line. |
+| `POST` | `/api/signup`, `/api/login`, `/api/logout` | Manage an optional account session. |
+| `GET` | `/api/account`, `/api/history` | Return session identity and saved predictions. |
+
 ## Deployment
 
-Use the repository's Render Blueprint. The build installs dependencies and
-runs the production Flask release smoke test. Gunicorn loads the verified
-bundle and Render checks `/healthz`. Include the model bundle, its manifest,
-the report, and the feature maps when publishing a release.
-The Blueprint stores accounts and history on a persistent disk and configures
-a generated session secret and HTTPS-only session cookies.
+Follow the [deployment and data migration guide](DEPLOYMENT.md).
+The Render Free Blueprint serves the frontend and API together with Gunicorn,
+checks `/health`, and uses Neon Free PostgreSQL over TLS for durable data.
+If you already have accounts, back them up and migrate them before switching
+databases. Render Free has no persistent disk; never use its local SQLite for accounts.
+
+Run the account suite with `python -m unittest discover -s tests -v`.
+Set `SYNERGY_TEST_POSTGRES_URL` to a **disposable** PostgreSQL database to
+exercise PostgreSQL and SQLite together. The test creates and deletes isolated
+schemas. The optional mobile browser smoke test is documented in the guide.
 
 ## Reproduce the benchmark and release
 

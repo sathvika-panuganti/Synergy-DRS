@@ -1,9 +1,12 @@
 """Smoke-test the packaged release through the production Flask routes."""
 
 import math
+import tempfile
+from pathlib import Path
 
-from .wsgi import app
-from services.prediction_service import load_model
+from .app import create_app
+from .services.database import Database
+from .services.prediction_service import load_model
 
 
 def check(condition, message):
@@ -12,8 +15,14 @@ def check(condition, message):
 
 
 def main():
+    with tempfile.TemporaryDirectory() as directory:
+        app = create_app(production=False, database=Database(path=Path(directory) / "smoke.sqlite3"))
+        verify(app)
+
+
+def verify(app):
     with app.test_client() as client:
-        for route in ("/", "/script.js", "/style.css"):
+        for route in ("/", "/script.js", "/style.css", "/assets/fonts/fonts.css"):
             check(client.get(route).status_code == 200, f"{route} did not load")
         health = client.get("/healthz")
         options = client.get("/api/options")
@@ -51,6 +60,8 @@ def main():
         for invalid in ([], {}, payload | {"cell_line": "unsupported"}, payload | {"drug1": "CC"}):
             check(client.post("/api/predict", json=invalid).status_code == 400,
                   "Invalid input did not produce HTTP 400")
+        ranking = client.post("/api/rank-combinations", json={"cell_line": payload["cell_line"], "limit": 10})
+        check(ranking.status_code == 200 and len(ranking.json["results"]) == 10, "Research rankings failed")
     print(f"Verified release {release_id}: homepage, dashboard, options, and production predictions")
 
 

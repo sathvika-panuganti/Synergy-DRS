@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+backend/instance
+**/__pycache__
+**/*.pyc
+**/*.sqlite3*
+**/*.db*
+.env*
+tmp
+output
+previews
+results
+.chart-data-*
+.presentation-build
+datasets/trained
+datasets/metadata/*.ipynb

@@ -1,0 +1,17 @@
+FROM python:3.11.18-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libxrender1 libxext6 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+COPY backend/requirements.txt backend/requirements.txt
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools \
+    && python -m pip install --no-cache-dir -r backend/requirements.txt pip-audit
+COPY backend backend
+COPY frontend frontend
+COPY datasets/raw datasets/raw
+COPY datasets/signatures datasets/signatures
+COPY datasets/cell_lines datasets/cell_lines
+COPY datasets/metadata/drug_names.json datasets/metadata/drug_names.json
+COPY tests tests
+CMD ["python", "-m", "tests.linux_smoke"]

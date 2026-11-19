@@ -25,6 +25,13 @@ RAW_PATH = ROOT / "datasets/raw"
 RELEASE = ROOT / "backend/models/research_bundle.joblib"
 RELEASE_SCHEMA = 1
 SYNERGY_THRESHOLD = 10.0
+FEATURE_UNAVAILABLE_MESSAGE = (
+    "Prediction Unavailable: We do not have the required biological features for one or both drugs "
+    "in our current dataset. The model cannot generate a prediction for this combination.")
+
+
+class FeatureUnavailableError(ValueError):
+    """The inference input cannot be constructed from the available features."""
 
 
 @lru_cache(maxsize=2)
@@ -120,7 +127,7 @@ def drug_matrix(rows, family):
     first = index.get_indexer(rows.pair1)
     second = index.get_indexer(rows.pair2)
     if (first < 0).any() or (second < 0).any():
-        raise ValueError(f"Drug has no {family} features")
+        raise FeatureUnavailableError(f"Drug has no {family} features")
     return np.concatenate((table[first], table[second]), axis=1)
 
 

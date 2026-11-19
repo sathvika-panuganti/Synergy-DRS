@@ -1,0 +1,45 @@
+name: Verify free Linux deployment
+
+# Manual only: inspect the account's included Actions allowance before running.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: synergy_test
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: synergy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synergy_test -d synergy_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the Linux runtime
+        run: docker build -f Dockerfile.verify -t synergy-verify .
+      - name: Audit Linux dependencies
+        run: docker run --rm synergy-verify python -m pip_audit
+      - name: Test release, PostgreSQL, memory and production Gunicorn
+        run: >-
+          docker run --name synergy-512m --memory=512m --memory-swap=512m
+          --network host
+          -e SYNERGY_TEST_POSTGRES_URL=postgresql://synergy_test:disposable_ci_only@127.0.0.1:5432/synergy_test
+          -e SYNERGY_DISPOSABLE_DATABASE=1
+          -e SYNERGY_PG_PRIVATE_NETWORK=1
+          -e SYNERGY_REQUIRE_512M=1
+          synergy-verify
+      - name: Report container memory outcome
+        if: always()
+        run: docker inspect synergy-512m --format '{{json .State}}' || true

@@ -1,109 +1,186 @@
-"""Small SQLite store for Synergy-DRS accounts and prediction history."""
-import os
-import sqlite3
-from contextlib import closing
-from functools import lru_cache
-from pathlib import Path
+"""Passwords, revocable sessions, and account-scoped history."""
+
+import hashlib
+import hmac
+import json
+import secrets
+import time
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_DB = BACKEND_DIR / "instance" / "accounts.sqlite3"
+from .database import ASCII_FOLD
+
+NEW_PASSWORD_MIN = 8
 MAX_PASSWORD_LENGTH = 256
+SESSION_SECONDS = 7 * 24 * 60 * 60
+HISTORY_PAGE_SIZE = 50
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+_DUMMY_HASH = generate_password_hash(secrets.token_hex(32), method="scrypt")
 
 
-def _open_database(path):
-    connection = sqlite3.connect(path, timeout=10)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+class DuplicateUsername(ValueError):
+    pass
 
 
-@lru_cache(maxsize=1)
-def _initialise(path):
+class PredictionConflict(ValueError):
+    pass
+
+
+def valid_username(username):
+    return 3 <= len(username) <= 32 and all(char.isalnum() or char in "._-" for char in username)
+
+
+def clean_username(username):
+    return username.strip() if isinstance(username, str) else ""
+
+
+def valid_password(password, minimum):
+    if not isinstance(password, str) or not minimum <= len(password) <= MAX_PASSWORD_LENGTH:
+        return False
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        raise sqlite3.OperationalError("Could not create the account database directory") from error
-    with closing(_open_database(path)) as db, db:
-        db.execute("""CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-            password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-        )""")
-        db.execute("""CREATE TABLE IF NOT EXISTS prediction_history (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            drug1 TEXT NOT NULL,
-            drug2 TEXT NOT NULL,
-            cell_line TEXT NOT NULL,
-            score REAL NOT NULL,
-            classification TEXT NOT NULL,
-            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-        )""")
-        db.execute("""CREATE INDEX IF NOT EXISTS prediction_history_user_id
-            ON prediction_history (user_id, id DESC)""")
+        password.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
-def _connect():
-    path = Path(os.environ.get("SYNERGY_DATABASE_PATH", str(DEFAULT_DB)))
-    _initialise(path)
-    return _open_database(path)
-
-
-def create_user(username, password):
-    if not isinstance(username, str) or not 3 <= len(username.strip()) <= 32:
-        raise ValueError("Username must be between 3 and 32 characters.")
-    username = username.strip()
-    if not all(char.isalnum() or char in "._-" for char in username):
-        raise ValueError("Use only letters, numbers, dots, underscores, or hyphens in your username.")
-    if not isinstance(password, str) or len(password) < 8:
-        raise ValueError("Password must be at least 8 characters.")
-    if len(password) > MAX_PASSWORD_LENGTH:
-        raise ValueError(f"Password must be at most {MAX_PASSWORD_LENGTH} characters.")
+def create_user(store, username, password):
+    username = clean_username(username)
+    if not valid_username(username):
+        raise ValueError("Use 3 to 32 letters, numbers, dots, underscores, or hyphens in your username.")
+    if not valid_password(password, NEW_PASSWORD_MIN):
+        raise ValueError(f"Use a password of {NEW_PASSWORD_MIN} to {MAX_PASSWORD_LENGTH} characters.")
     password_hash = generate_password_hash(password, method="scrypt")
-    try:
-        with closing(_connect()) as db, db:
-            cursor = db.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                                (username, password_hash))
-            return {"id": cursor.lastrowid, "username": username}
-    except sqlite3.IntegrityError as error:
-        raise ValueError("That username is already in use.") from error
+    with store.connect() as db:
+        row = store.execute(db, """INSERT INTO users (username, password_hash) VALUES (?, ?)
+            ON CONFLICT DO NOTHING RETURNING id, username""", (username, password_hash)).fetchone()
+    if row is None:
+        raise DuplicateUsername("That username is already in use.")
+    return dict(row)
 
 
-def authenticate_user(username, password):
-    if not isinstance(username, str) or not isinstance(password, str):
+def authenticate_user(store, username, password):
+    username = clean_username(username)
+    # Keep signup and login compatible with existing eight-character passwords.
+    if not valid_username(username) or not valid_password(password, 8):
         return None
-    username = username.strip()
-    if not 3 <= len(username) <= 32 or len(password) < 8:
+    condition = f'({ASCII_FOLD}) COLLATE "C" = ?' if store.postgres else "username = ?"
+    with store.connect() as db:
+        user = store.execute(db, f"SELECT id, username, password_hash FROM users WHERE {condition}",
+                             (username.translate(_ASCII_LOWER),)).fetchone()
+    matches = check_password_hash(user["password_hash"] if user else _DUMMY_HASH, password)
+    return {"id": user["id"], "username": user["username"]} if matches and user else None
+
+
+def _token_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def start_session(store, user_id, old_token):
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    with store.connect() as db:
+        store.execute(db, "DELETE FROM account_sessions WHERE expires_at <= ?", (now,))
+        if old_token:
+            store.execute(db, "DELETE FROM account_sessions WHERE token_hash = ?", (_token_hash(old_token),))
+        store.execute(db, "INSERT INTO account_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+                      (_token_hash(token), user_id, now + SESSION_SECONDS))
+    return token
+
+
+def end_session(store, token):
+    if token:
+        with store.connect() as db:
+            store.execute(db, "DELETE FROM account_sessions WHERE token_hash = ?", (_token_hash(token),))
+
+
+def get_session_user(store, token):
+    if not token or len(token) != 43:
         return None
-    with closing(_connect()) as db:
-        user = db.execute("SELECT id, username, password_hash FROM users WHERE username = ?", (username,)).fetchone()
-    if not user or not check_password_hash(user["password_hash"], password):
-        return None
-    return {"id": user["id"], "username": user["username"]}
+    with store.connect() as db:
+        row = store.execute(db, """SELECT users.id, username FROM account_sessions
+            JOIN users ON users.id = account_sessions.user_id WHERE token_hash = ? AND expires_at > ?""",
+                            (_token_hash(token), int(time.time()))).fetchone()
+    return dict(row) if row else None
 
 
-def get_user(user_id):
-    if user_id is None:
-        return None
-    with closing(_connect()) as db:
-        user = db.execute("SELECT id, username FROM users WHERE id = ?", (user_id,)).fetchone()
-    return dict(user) if user else None
+def use_rate_limit(store, secret, scope, identity, limit, seconds):
+    """Count attempts atomically across workers and server restarts."""
+    bucket = hmac.new(secret.encode(), f"{scope}:{identity}".encode(), "sha256").hexdigest()
+    now = int(time.time())
+    # A fixed window starts at the first attempt, including across different clients.
+    expires = now + seconds
+    with store.connect() as db:
+        store.execute(db, "DELETE FROM request_limits WHERE expires_at <= ?", (now,))
+        row = store.execute(db, """INSERT INTO request_limits (bucket, expires_at, attempts) VALUES (?, ?, 1)
+            ON CONFLICT (bucket) DO UPDATE SET attempts = request_limits.attempts + 1
+            WHERE request_limits.attempts < ?
+            RETURNING attempts""", (bucket, expires, limit)).fetchone()
+        if row is None:
+            blocked = store.execute(db, "SELECT expires_at FROM request_limits WHERE bucket = ?",
+                                    (bucket,)).fetchone()
+            return max(1, blocked["expires_at"] - now)
+    return 0
 
 
-def add_prediction(user_id, result):
-    with closing(_connect()) as db, db:
-        db.execute("""INSERT INTO prediction_history
-            (user_id, drug1, drug2, cell_line, score, classification)
-            SELECT id, ?, ?, ?, ?, ? FROM users WHERE id = ?""",
-                   (result["drug1_input"], result["drug2_input"], result["cell_line"],
-                    result["score"], result["classification"], user_id))
+def login_identity(username):
+    username = clean_username(username)
+    return username.translate(_ASCII_LOWER) if valid_username(username) else None
 
 
-def get_history(user_id):
-    with closing(_connect()) as db:
-        rows = db.execute("""SELECT id, drug1, drug2, cell_line, score, classification, created_at
-            FROM prediction_history WHERE user_id = ? ORDER BY id DESC""", (user_id,)).fetchall()
-    return [dict(row) for row in rows]
+def _replay(row, request_hash):
+    if row["request_hash"] != request_hash:
+        raise PredictionConflict("This prediction request was already used with different inputs.")
+    return json.loads(row["response_json"])
+
+
+def find_prediction(store, user_id, key, request_hash):
+    with store.connect() as db:
+        row = store.execute(db, """SELECT request_hash, response_json FROM prediction_history
+            WHERE user_id = ? AND request_key = ?""", (user_id, key)).fetchone()
+    return _replay(row, request_hash) if row else None
+
+
+def add_prediction(store, user_id, token, result, key, request_hash):
+    # Check the original session again after inference. In PostgreSQL, lock it until
+    # the write commits so a concurrent logout and history save have a definite order.
+    with store.connect(exclusive=not store.postgres) as db:
+        active = store.execute(db, """SELECT user_id FROM account_sessions
+            WHERE token_hash = ? AND user_id = ? AND expires_at > ?""" +
+                               (" FOR UPDATE" if store.postgres else ""),
+                               (_token_hash(token), user_id, int(time.time()))).fetchone()
+        if active is None:
+            raise PredictionConflict("Your session changed. Log in again to save predictions.")
+        row = store.execute(db, """INSERT INTO prediction_history
+            (user_id, drug1, drug2, cell_line, score, classification, selected_model, release_id,
+             request_key, request_hash, response_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (user_id, request_key) DO NOTHING RETURNING id""",
+                            (user_id, result["drug1_input"], result["drug2_input"], result["cell_line"],
+                             result["score"], result["classification"], result["selected_model"],
+                             result["release_id"], key, request_hash,
+                             json.dumps(result, allow_nan=False) if key else None)).fetchone()
+        if row is not None:
+            return result
+        row = store.execute(db, """SELECT request_hash, response_json FROM prediction_history
+            WHERE user_id = ? AND request_key = ?""", (user_id, key)).fetchone()
+        return _replay(row, request_hash)
+
+
+def get_history(store, user_id, before=None):
+    page = " AND id < ?" if before is not None else ""
+    params = (user_id, before) if before is not None else (user_id,)
+    with store.connect() as db:
+        rows = store.execute(db, f"""SELECT id, drug1, drug2, cell_line, score, classification,
+            created_at, selected_model, release_id FROM prediction_history
+            WHERE user_id = ?{page} ORDER BY id DESC LIMIT {HISTORY_PAGE_SIZE + 1}""", params).fetchall()
+    history = [dict(row) for row in rows[:HISTORY_PAGE_SIZE]]
+    return history, str(history[-1]["id"]) if len(rows) > HISTORY_PAGE_SIZE else None
+
+
+def delete_history(store, user_id, record_id=None):
+    """Delete only the authenticated account's selected record, or its full history."""
+    clause = " AND id = ?" if record_id is not None else ""
+    params = (user_id, record_id) if record_id is not None else (user_id,)
+    with store.connect() as db:
+        store.execute(db, f"DELETE FROM prediction_history WHERE user_id = ?{clause}", params)

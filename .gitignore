@@ -3,11 +3,24 @@ backend/models/*.joblib
 !backend/models/research_bundle.joblib
 backend/instance/
 *.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.dump
+backups/
 results/research/**/parts/
 
 # Local environments and caches
 .venv/
+venv/
 backend/venv/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 __pycache__/
 *.pyc
 .vscode/
