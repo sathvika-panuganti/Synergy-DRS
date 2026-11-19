@@ -255,7 +255,9 @@ class PostgresAccounts(AccountScenarios, unittest.TestCase):
         self.addCleanup(admin.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
         separator = "&" if "?" in url else "?"
         scoped_url = url + separator + urlencode({"options": f"-csearch_path={schema_name}"})
-        return Database(url=scoped_url, sslmode="prefer")
+        # Preserve certificate verification for external disposable test servers.
+        sslmode = psycopg.conninfo.conninfo_to_dict(url).get("sslmode", "prefer")
+        return Database(url=scoped_url, sslmode=sslmode)
 
     def test_verified_migration_and_nonempty_target_protection(self):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))

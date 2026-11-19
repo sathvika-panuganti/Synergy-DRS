@@ -42,8 +42,10 @@ If you already have a Render service with live SQLite data, disable automatic
 deploys and Blueprint auto-sync before pushing changes. Follow the migration
 section before switching its database.
 
-1. Create an empty GitHub repository if you do not have one. A private
-   repository is fine; Render can access it after you connect GitHub.
+1. Create an empty **private** GitHub repository if you do not have one.
+   Render can access it after you connect GitHub. This checkout uses
+   `deployment` for the private release repository; `origin` is the original
+   public project and must not receive new private work.
 2. Run `git status --short` and review your changes. **Never upload** databases
    and their journal files, backups, `.env` files, passwords, database URLs,
    tokens, private keys, or virtual environments. The ignore rules cover
@@ -56,16 +58,17 @@ section before switching its database.
 4. When the files are ready, run:
 
    ```powershell
-   git add -A
+   git add -u
+   # Add only the new application, asset, test and deployment files you reviewed.
    git diff --cached --stat
    git commit -m "Prepare Synergy DRS for production"
-   git push -u origin main
+   git push deployment HEAD:main
    ```
 
-   If this checkout has no `origin` remote, first run
-   `git remote add origin https://github.com/YOUR-NAME/YOUR-REPO.git`, replacing
-   the placeholders. If your branch is not `main`, push your branch name
-   and select that branch in Render. If a secret was ever committed, rotate
+   If this checkout has no `deployment` remote, first run
+   `git remote add deployment https://github.com/YOUR-NAME/YOUR-PRIVATE-REPO.git`,
+   replacing the placeholders. The command above sends your current branch
+   to the deployment repository's `main`. If a secret was ever committed, rotate
    it before publishing.
 
 ## 3. Create the free services
@@ -121,7 +124,11 @@ Set these in **Environment**. The Blueprint already sets them:
 
 Render provides `PORT`. Don't set `SYNERGY_DATABASE_PATH` on a service that
 uses PostgreSQL. The app requires TLS by default on external connections.
-Prefer `sslmode=verify-full` for Neon's publicly trusted certificate.
+Use `sslmode=verify-full` for Neon's publicly trusted certificate and set
+`sslrootcert=/etc/ssl/certs/ca-certificates.crt` in the Render database URL.
+The binary PostgreSQL driver's default CA location may not match the host's
+system certificate bundle. Keep certificate verification enabled when fixing
+this; do not downgrade to unverified TLS.
 The built-in Render HTTPS endpoint is the public address for both the
 frontend and backend. See [Render Blueprint settings](https://render.com/docs/blueprint-spec)
 and [Neon connection security](https://neon.com/docs/connect/connect-securely).
@@ -231,8 +238,8 @@ the source uses a write-ahead log. It refuses to overwrite an existing backup.
    If it fails, keep the original service and backup. Fix the cause before
    retrying. Do not merge two live databases with this command.
 3. Set the web service's `DATABASE_URL` to the **Neon TLS** URL of that same
-   database. Remove `SYNERGY_DATABASE_PATH` if set, then deploy. Close temporary
-   credentials in local shells. Keep the old backup and check existing logins and
+   database. Remove `SYNERGY_DATABASE_PATH` if set, then deploy. Clear temporary
+   credentials from local shells. Keep the old backup and check existing logins and
    history. After traffic resumes, new history is in PostgreSQL. Switching
    the web service back to the old SQLite snapshot would hide any new writes.
 
