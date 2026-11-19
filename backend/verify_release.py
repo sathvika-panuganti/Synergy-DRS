@@ -61,7 +61,8 @@ def verify(app):
             check(client.post("/api/predict", json=invalid).status_code == 400,
                   "Invalid input did not produce HTTP 400")
         ranking = client.post("/api/rank-combinations", json={"cell_line": payload["cell_line"], "limit": 10})
-        check(ranking.status_code == 200 and len(ranking.json["results"]) == 10, "Research rankings failed")
+        check(ranking.status_code == 200 and len(ranking.json.get("results", [])) == 10,
+              f"Research rankings failed: HTTP {ranking.status_code}, {ranking.json.get('error', 'invalid result count')}")
     print(f"Verified release {release_id}: homepage, dashboard, options, and production predictions")
 
 

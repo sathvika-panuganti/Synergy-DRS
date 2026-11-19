@@ -138,6 +138,8 @@ test database and refuses a process peak above 420 MiB, leaving headroom for
 Gunicorn and account operations. Test actual Gunicorn HTTP startup with a
 disposable PostgreSQL database as well. A Windows test run does not establish
 Linux or 512 MB feasibility. Do not claim this check passed without its output.
+The `.gitattributes` rule preserves original assay CSV bytes: the model bundle
+checks their exact hashes, so automatic line-ending conversion breaks rankings.
 
 `Dockerfile.verify` and the manual **Verify free Linux deployment** GitHub
 Actions workflow automate these checks, using a disposable PostgreSQL container

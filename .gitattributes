@@ -1,0 +1,3 @@
+# The packaged release records byte-level hashes of its scientific inputs.
+# Preserve the original CSV bytes on every checkout, including Linux hosts.
+datasets/raw/*.csv -text
