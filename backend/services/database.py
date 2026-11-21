@@ -108,9 +108,13 @@ class Database:
                 id {id_column}, username {username}, password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT ({timestamp})
             )""")
+            guide_column = "beginner_guide_seen SMALLINT NOT NULL DEFAULT 0 CHECK (beginner_guide_seen IN (0, 1))"
             if self.postgres:
+                db.execute(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {guide_column}")
                 db.execute(f"""CREATE UNIQUE INDEX IF NOT EXISTS users_username_nocase
                     ON users (({ASCII_FOLD}) COLLATE "C")""")
+            elif not any(row["name"] == "beginner_guide_seen" for row in db.execute("PRAGMA table_info(users)")):
+                db.execute(f"ALTER TABLE users ADD COLUMN {guide_column}")
             db.execute(f"""CREATE TABLE IF NOT EXISTS prediction_history (
                 id {id_column}, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 drug1 TEXT NOT NULL, drug2 TEXT NOT NULL, cell_line TEXT NOT NULL,
@@ -129,6 +133,15 @@ class Database:
             # A NULL key preserves old records and API calls without a retry key.
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS prediction_history_request
                 ON prediction_history (user_id, request_key)""")
+            db.execute(f"""CREATE TABLE IF NOT EXISTS comparison_history (
+                id {id_column}, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT ({timestamp}), schema_version INTEGER NOT NULL,
+                release_id TEXT NOT NULL, card_inputs_json TEXT NOT NULL, results_json TEXT NOT NULL,
+                request_key TEXT NOT NULL, request_hash TEXT NOT NULL,
+                UNIQUE (user_id, request_key)
+            )""")
+            db.execute("""CREATE INDEX IF NOT EXISTS comparison_history_user_id
+                ON comparison_history (user_id, id DESC)""")
             db.execute("""CREATE TABLE IF NOT EXISTS account_sessions (
                 token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 expires_at BIGINT NOT NULL

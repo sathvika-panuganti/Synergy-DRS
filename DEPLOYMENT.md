@@ -230,11 +230,13 @@ the source uses a write-ahead log. It refuses to overwrite an existing backup.
    Remove-Item Env:DATABASE_URL
    ```
 
-   The command compares the copied values and prints counts of accounts and
-   predictions after success. It refuses a database that already contains
-   accounts or history. It keeps the original SQLite data, account IDs,
-   password hashes, history IDs and timestamps. Previous sessions aren't
-   copied; people log in again. Old rows without model metadata show no model.
+   The command compares the copied values and prints counts of accounts,
+   predictions, and comparisons after success. It refuses a database that already
+   contains accounts or history. It keeps the original SQLite data, account IDs,
+   password hashes, history IDs and timestamps, and saved comparison snapshots.
+   Older SQLite backups without the comparison table import with zero comparisons.
+   Previous sessions aren't copied, so people log in again. Old prediction rows
+   without model metadata show no model.
    If it fails, keep the original service and backup. Fix the cause before
    retrying. Do not merge two live databases with this command.
 3. Set the web service's `DATABASE_URL` to the **Neon TLS** URL of that same
@@ -264,8 +266,9 @@ migration example, and run `pg_dump --dbname="$env:DATABASE_URL" --format=custom
 --file="$backupDir\neon-YYYYMMDD.dump"`. Keep the export private,
 encrypted, and outside Git. Clear the environment variable afterward.
 Use `pg_restore --no-owner --no-acl` into a **new disposable database**, then
-verify account/history counts, login and prediction history before relying
-on the backup. Never restore over live data. See [Neon export instructions](https://neon.com/docs/import/import-data-with-pg-dump).
+verify account, prediction, and comparison counts, login, and both kinds of
+history before relying on the backup. Never restore over live data.
+See [Neon export instructions](https://neon.com/docs/import/import-data-with-pg-dump).
 For SQLite, use the snapshot command above and test a copy using
 `SYNERGY_DATABASE_PATH`. Deleting the database, disk, or their backups can
 still destroy data; a hosting plan alone is not a permanent backup.
@@ -285,6 +288,9 @@ still destroy data; a hosting plan alone is not a permanent backup.
 4. Start a manual redeploy of the same commit. After it is live, sign in from
    another browser or device and confirm the old prediction is still present.
    Keep the same PostgreSQL database or attached disk during this check.
+5. With a release test account, run two comparison cards and confirm prediction
+   history has the same count. Save, reopen, and check the displayed release and
+   scores. Confirm another account has an empty saved-comparison list.
 
 | Problem | What to check |
 | --- | --- |
@@ -303,6 +309,10 @@ signup or login traffic; shared networks can hit the same request limits.
 
 - Roll back application code by manually deploying the last known-good commit;
   do not point it at an incompatible or older database snapshot.
+- When rolling back the comparison release, keep the same database and its
+  additive `comparison_history` table. Earlier code can continue using existing
+  accounts and prediction history. Reinstalling the comparison release makes
+  saved comparisons visible again.
 - A database rollback can discard predictions written after the snapshot. Put
   the site in maintenance mode and preserve the current database before any
   restore decision.

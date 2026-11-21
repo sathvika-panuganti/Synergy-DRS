@@ -108,9 +108,18 @@ revoked by logout. Rate-limit counters are stored in the database so they work
 across restarts and workers. History is account-scoped and returned newest-first
 in pages of 50.
 
-Database initialization owns four tables: `users`, `prediction_history`,
-`account_sessions`, and `request_limits`. SQL placeholders and identity details
-are adapted for SQLite and PostgreSQL while keeping the same username rules.
+Database initialization manages `users`, `prediction_history`,
+`comparison_history`, `account_sessions`, and `request_limits`. SQL placeholders
+and identity details are adapted for SQLite and PostgreSQL while keeping the
+same username rules.
+
+Comparison cards call the prediction API with `save_history: false`. The
+comparison blueprint verifies the account, expected release, and displayed
+results when saving. It uses the same per-IP prediction budget, with one unit
+per recomputed card. Each save stores the verified group as a single
+`comparison_history` row, including original card order and the save retry key.
+Completed saves can replay by key without inference. The list and detail APIs
+scope every query to the session account, and detail reads the original snapshot.
 
 ## Browser flow
 
@@ -131,6 +140,7 @@ website.
 | `backend/app.py` | Flask factory, accounts, security headers, static files, dashboard, and health. |
 | `backend/wsgi.py` | Minimal production entry point used by Gunicorn. |
 | `backend/api/prediction.py` | Prediction/ranking routes, validation, throttling, and retry semantics. |
+| `backend/api/comparisons.py` | Account-scoped comparison save, list, and detail routes. |
 | `backend/verify_release.py` | End-to-end Flask smoke test for the packaged release. |
 | `backend/db_admin.py` | Verified SQLite backup and one-way migration into empty PostgreSQL. |
 | `backend/api/__init__.py` | Marks the API directory as a Python package. |
@@ -141,6 +151,7 @@ website.
 | --- | --- |
 | `backend/services/prediction_service.py` | Checks and loads the bundle, resolves drug names, builds inputs, and predicts. |
 | `backend/services/combination_service.py` | Batch-ranks supported pairs and reports relative data support. |
+| `backend/services/comparison_history.py` | Verifies comparison results and stores versioned account snapshots. |
 | `backend/services/data_service.py` | Supplies supported options, labels, recommendations, and dashboard report data. |
 | `backend/services/account_service.py` | User validation, password hashing, sessions, rate limits, idempotency, and history. |
 | `backend/services/database.py` | SQLite/PostgreSQL selection, connections, schema upgrades, and health ping. |
@@ -167,6 +178,7 @@ website.
 | `frontend/index.html` | Accessible page structure, forms, account dialogs, dashboard, and result panels. |
 | `frontend/style.css` | Responsive visual system and component states. |
 | `frontend/script.js` | API client, account/history UI, prediction UI, ranking explorer, and SVG charts. |
+| `frontend/comparison.js` | Comparison cards, predictions, chart, CSV export, and saved snapshots. |
 | `frontend/data/model_report.json` | Versioned metrics and diagnostics displayed by the dashboard. |
 | `frontend/fonts/` | Self-hosted Manrope and DM Sans files, CSS declarations, and licenses. |
 | `backend/models/research_bundle.joblib` | Serialized serving estimators and their feature/cell encodings. |

@@ -8,10 +8,14 @@ from pathlib import Path
 
 from .services.database import DATABASE_ERRORS, DEFAULT_DB, HISTORY_ADDITIONS, Database
 
-USER_COLUMNS = ("id", "username", "password_hash", "created_at")
+USER_COLUMNS = ("id", "username", "password_hash", "created_at", "beginner_guide_seen")
 HISTORY_COLUMNS = ("id", "user_id", "drug1", "drug2", "cell_line", "score", "classification",
                    "created_at", *HISTORY_ADDITIONS)
+COMPARISON_COLUMNS = ("id", "user_id", "created_at", "schema_version", "release_id", "card_inputs_json",
+                      "results_json", "request_key", "request_hash")
 TABLES = {"users": USER_COLUMNS, "prediction_history": HISTORY_COLUMNS}
+COMPARISON_TABLE = "comparison_history"
+LEGACY_COLUMN_DEFAULTS = dict.fromkeys(HISTORY_ADDITIONS, "NULL") | {"beginner_guide_seen": "0"}
 
 
 def open_readonly(path):
@@ -25,8 +29,18 @@ def validate_sqlite(db):
         raise RuntimeError("SQLite contains history without a matching account.")
     for table, columns in TABLES.items():
         actual = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
-        if set(columns) - set(HISTORY_ADDITIONS) - actual:
+        if set(columns) - LEGACY_COLUMN_DEFAULTS.keys() - actual:
             raise RuntimeError("The input is not a supported Synergy DRS account database.")
+    relation = db.execute("SELECT type FROM sqlite_master WHERE type IN ('table', 'view') AND name = ? COLLATE NOCASE",
+                          (COMPARISON_TABLE,)).fetchone()
+    if relation and relation[0] != "table":
+        raise RuntimeError("The input has an unsupported saved comparison table.")
+    has_comparisons = relation is not None
+    if has_comparisons:
+        actual = {row[1] for row in db.execute(f"PRAGMA table_info({COMPARISON_TABLE})")}
+        if set(COMPARISON_COLUMNS) - actual:
+            raise RuntimeError("The input has an unsupported saved comparison table.")
+    return has_comparisons
 
 
 def backup_sqlite(source, destination):
@@ -45,22 +59,23 @@ def backup_sqlite(source, destination):
 
 
 def migrate_sqlite(source, destination):
-    """Copy existing hashes, IDs, user/history rows and timestamps in one transaction."""
+    """Copy account data, predictions, and comparison snapshots in one transaction."""
     with closing(open_readonly(source)) as snapshot:
         snapshot.execute("BEGIN")
-        validate_sqlite(snapshot)
+        has_comparisons = validate_sqlite(snapshot)
+        source_tables = TABLES | ({COMPARISON_TABLE: COMPARISON_COLUMNS} if has_comparisons else {})
         destination.initialize()
         with destination.connect(exclusive=True) as db:
-            for table in (*TABLES, "account_sessions"):
+            for table in (*TABLES, COMPARISON_TABLE, "account_sessions"):
                 # Prevent writes between the empty check and verification during the transfer.
                 db.execute(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE")
                 if db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
                     raise RuntimeError("Destination is not empty; no account data was changed.")
             counts = {}
-            for table, columns in TABLES.items():
+            for table, columns in source_tables.items():
                 column_list = ", ".join(columns)
                 source_columns = {row[1] for row in snapshot.execute(f"PRAGMA table_info({table})")}
-                select = ", ".join(name if name in source_columns else "NULL" for name in columns)
+                select = ", ".join(name if name in source_columns else LEGACY_COLUMN_DEFAULTS[name] for name in columns)
                 source_query = f"SELECT {select} FROM {table} ORDER BY id"
                 values = ", ".join(["%s"] * len(columns))
                 with db.cursor() as cursor:
@@ -78,7 +93,8 @@ def migrate_sqlite(source, destination):
                 postgres_sequence = db.execute("SELECT pg_get_serial_sequence(%s, 'id') AS sequence",
                                                (table,)).fetchone()["sequence"]
                 max_id = db.execute(f"SELECT COALESCE(MAX(id), 0) AS id FROM {table}").fetchone()["id"]
-                sqlite_sequence = snapshot.execute("SELECT seq FROM sqlite_sequence WHERE name = ?", (table,)).fetchone()
+                sqlite_sequence = snapshot.execute("SELECT seq FROM sqlite_sequence WHERE name = ? COLLATE NOCASE",
+                                                   (table,)).fetchone()
                 next_id = max(max_id, sqlite_sequence[0] if sqlite_sequence else 0) + 1
                 db.execute("SELECT setval(%s, %s, false)", (postgres_sequence, next_id))
     return counts
@@ -99,7 +115,8 @@ def main():
             print("Created and verified the SQLite backup.")
         else:
             counts = migrate_sqlite(args.source, Database.postgres_from_env(production=True))
-            print(f"Verified migration: {counts['users']} accounts, {counts['prediction_history']} predictions.")
+            print(f"Verified migration: {counts['users']} accounts, {counts['prediction_history']} predictions, "
+                  f"{counts.get(COMPARISON_TABLE, 0)} comparisons.")
     except FileExistsError:
         parser.exit(1, "The backup destination already exists. Use a new filename.\n")
     except (*DATABASE_ERRORS, OSError, ValueError):

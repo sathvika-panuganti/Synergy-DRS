@@ -53,6 +53,13 @@ submission. Logout uses `POST /api/logout` with a JSON body of `{}`.
 The API accepts SMILES or drug names. Names require PubChem access.
 The interface is for research predictions.
 
+**Compare Combinations** runs two or three predictions with the same model and
+shared prediction limit. Guests can compare and export CSV. Comparisons send
+`save_history: false` so the predictions stay out of ordinary history. A signed-in
+user can explicitly save at least two successful results from the current model
+release. Saving verifies the displayed results by running those inputs again.
+Opening a saved comparison reads its stored snapshot without running inference.
+
 Open the Flask URL above for predictions and accounts. If Flask was already
 running when you updated the code, restart it so the new API routes load.
 Accounts are optional. The local SQLite database stores password hashes and
@@ -79,6 +86,8 @@ and database behavior. PostgreSQL cases run only when
 | `GET` | `/api/options` | Return supported drugs, cell lines, and examples. |
 | `GET` | `/api/dashboard` | Return the versioned evaluation report. |
 | `POST` | `/api/predict` | Score a drug pair for one supported cell line. |
+| `POST`, `GET` | `/api/comparisons` | Save or list the signed-in account's comparisons. |
+| `GET` | `/api/comparisons/<id>` | Open a saved comparison snapshot for the signed-in account. |
 | `POST` | `/api/rank-combinations` | Rank supported drug pairs for a cell line. |
 | `POST` | `/api/signup`, `/api/login`, `/api/logout` | Manage an optional account session. |
 | `GET` | `/api/account`, `/api/history` | Return session identity and saved predictions. |

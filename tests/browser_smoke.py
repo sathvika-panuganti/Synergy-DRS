@@ -14,6 +14,9 @@ from werkzeug.serving import make_server
 
 from backend.app import create_app
 from backend.services.database import Database
+from tests.browser_comparisons import (
+    check_comparison_failures_and_layout, check_comparison_persistence, check_prediction_handoff,
+)
 
 
 DRUG1 = "C#Cc1cccc(Nc2ncnc3cc(OCCOC)c(OCCOC)cc23)c1"
@@ -39,7 +42,7 @@ def check_guest_history_and_interpretation(browser, url):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
-    page.get_by_role("button", name="Skip for now").click()
+    page.get_by_role("button", name="Continue as guest").click()
     page.locator("#cell-line option").nth(1).wait_for(state="attached")
     history = page.locator("#view-history")
     history.click()
@@ -65,6 +68,7 @@ def check_guest_history_and_interpretation(browser, url):
     page.set_viewport_size({"width": 1440, "height": 1000})
     page.keyboard.press("Escape")
     page.reload()
+    page.get_by_role("button", name="Continue as guest").click()
     history.click()
     expect(page.locator(".history-item")).to_have_count(1)
     prediction_calls = []
@@ -95,6 +99,7 @@ def check_guest_history_and_interpretation(browser, url):
     expect(page.locator("#history-status")).to_have_text("No prediction history available yet.")
     page.keyboard.press("Escape")
     page.reload()
+    page.get_by_role("button", name="Continue as guest").click()
     history.click()
     expect(page.locator(".history-item")).to_have_count(0)
     page.keyboard.press("Escape")
@@ -159,7 +164,7 @@ def check_storage_failure(browser, url):
     context.add_init_script("Storage.prototype.setItem = function() { throw new DOMException('Storage blocked', 'QuotaExceededError'); };")
     page = context.new_page()
     page.goto(url)
-    page.get_by_role("button", name="Skip for now").click()
+    page.get_by_role("button", name="Continue as guest").click()
     page.locator("#cell-line option").nth(1).wait_for(state="attached")
     fill_prediction(page)
     assert submit_prediction(page).ok
@@ -178,9 +183,7 @@ def check_request_timeout(browser, url):
     page = context.new_page()
     try:
         page.goto(url)
-        page.get_by_role('button', name='Skip for now').click()
-        page.locator('#cell-line option').nth(1).wait_for(state='attached')
-        page.get_by_role('button', name='Log in or create an account').click()
+        expect(page.locator('#sign-in')).to_be_visible()
         page.locator('#account-username').fill('timeout_tester')
         page.locator('#account-password').fill('a temporary test passphrase')
         page.route('**/api/login', lambda route: None)
@@ -201,16 +204,16 @@ def check_static_image_and_font_paths(browser):
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     context = browser.new_context(viewport={"width": 1200, "height": 800})
-    context.add_init_script("localStorage.setItem('synergy-account-prompt-seen', 'yes')")
     try:
         page = context.new_page()
         page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
+        page.get_by_role("button", name="Continue as guest").click()
         page.wait_for_function("[...document.querySelectorAll('.brand-icon img, .hero-dna img, .research-photo')].every(image => image.complete && image.naturalWidth > 0)")
         page.evaluate('document.fonts.ready')
         for family in ('DM Sans', 'Manrope'):
             assert page.evaluate("family => [...document.fonts].some(font => font.family.includes(family) && font.status === 'loaded')", family)
-        assert page.locator('h1').evaluate('e => getComputedStyle(e).fontSize') == '48px'
-        assert page.locator('.brand-icon img').count() == 2
+        assert page.locator('.hero h1').evaluate('e => getComputedStyle(e).fontSize') == '48px'
+        assert page.locator('#dashboard .brand-icon img').count() == 2
         assert page.locator('.hero-dna img').evaluate_all('images => images.every(image => image.naturalHeight > 300)')
         expect(page.locator('#theme')).to_have_text('◐')
         page.screenshot(path='tmp/restored-ui-static.png', animations='disabled')
@@ -231,7 +234,13 @@ def check_site(browser, url):
     page.on("console", lambda message: browser_errors.append(message.text)
             if "Content Security Policy" in message.text else None)
     page.goto(url)
-    expected("button", name="Skip for now").click()
+    expect(page.locator("#sign-in")).to_be_visible()
+    expect(page.locator("#dashboard")).to_be_hidden()
+    dna = page.locator(".sign-in-dna")
+    assert dna.evaluate("e => getComputedStyle(e).animationIterationCount") == "infinite"
+    page.emulate_media(reduced_motion="reduce")
+    assert dna.evaluate("e => getComputedStyle(e).animationName") == "none"
+    expected("button", name="Continue as guest").click()
     page.locator("#cell-line option").nth(1).wait_for(state="attached")
     page.locator("#drug1").fill("C#Cc1cccc(Nc2ncnc3cc(OCCOC)c(OCCOC)cc23)c1")
     page.locator("#drug2").fill("Cn1cncc1C(N)(c1ccc(Cl)cc1)c1ccc2c(c1)c(-c1cccc(Cl)c1)cc(=O)n2C")
@@ -249,8 +258,13 @@ def check_site(browser, url):
     page.locator("#account-password").fill("testpass")
     expected("button", name="Create account", exact=True).click()
     expect(page.locator("#account-button")).to_have_text("Log out")
+    expect(page.locator("#beginner-guide")).to_be_visible()
+    with page.expect_response("**/api/account/beginner-guide") as saved:
+        expected("button", name="Skip for now").click()
+    assert saved.value.ok
     page.reload()
     expect(page.locator("#account-button")).to_have_text("Log out")
+    expect(page.locator("#beginner-guide")).to_be_hidden()
     history = page.locator("#view-history")
     history.click()
     expect(page.locator("#history-status")).to_have_text("No prediction history available yet.")
@@ -277,12 +291,17 @@ def check_site(browser, url):
     expect(page.locator("#header-account-error")).to_contain_text("Account features are unavailable")
     expect(page.locator("#account-button")).to_have_text("Log out")
     page.locator("#account-button").click()
-    expect(page.locator("#account-button")).to_have_text("Log in")
-    expect(page.locator("#header-account-error")).not_to_be_visible()
-    expected("button", name="Log in or create an account").click()
+    expect(page.locator("#sign-in")).to_be_visible()
+    expect(page.locator("#dashboard")).to_be_hidden()
     page.locator("#account-username").fill("browser_tester")
     page.locator("#account-password").fill("testpass")
     expected("button", name="Log in", exact=True).click()
+    expect(page.locator("#sign-in")).to_be_hidden()
+    expect(page.locator("#beginner-guide")).to_be_hidden()
+    expected("button", name="Beginner’s Guide").click()
+    expect(page.locator("#beginner-guide")).to_be_visible()
+    expected("button", name="Start predicting").click()
+    expect(page.locator("#drug1")).to_be_focused()
     history.click()
     expect(page.locator(".history-item")).to_have_count(1)
     # Signed-in history persists and restores all fields without executing a prediction.
@@ -311,8 +330,9 @@ def main():
 
         @app.after_request
         def simulated_proxy_failure(response):
-            if request.path == "/api/predict" and request.headers.get("X-Test-Proxy-Failure") == "1":
-                assert response.status_code == 200
+            if (request.method == "POST" and request.path in {"/api/predict", "/api/comparisons"}
+                    and request.headers.get("X-Test-Proxy-Failure") == "1"):
+                assert response.status_code == (200 if request.path == "/api/predict" else 201)
                 return app.response_class("Simulated proxy failure", status=502)
             return response
 
@@ -330,6 +350,9 @@ def main():
                 check_storage_failure(browser, url)
                 check_request_timeout(browser, url)
                 check_site(browser, url)
+                check_prediction_handoff(browser, url)
+                check_comparison_persistence(browser, url)
+                check_comparison_failures_and_layout(browser, url)
                 check_static_image_and_font_paths(browser)
             finally:
                 browser.close()
@@ -337,7 +360,10 @@ def main():
             server.shutdown()
             thread.join()
             server.server_close()
-    print("Verified guest/account history, persistence, restore/edit/resubmit, delete/clear, storage failure, missing features, score boundaries, keyboard modal, responsive themes, and lost-response retry.")
+    print("Verified guest/account history, persistence, restore/edit/resubmit, delete/clear, storage failure, "
+          "missing features, score boundaries, keyboard modal, responsive themes, and lost-response retry.")
+    print("Verified prediction handoff, comparison request bounds, guest and account flows, saved snapshot replay, partial and total "
+          "failures, failed-card retries, release mismatch, signed scores and ties, CSV, and responsive keyboard access.")
 
 
 if __name__ == "__main__":

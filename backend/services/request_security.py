@@ -1,4 +1,5 @@
 import ipaddress
+import re
 
 from flask import current_app, g, jsonify, request
 
@@ -20,6 +21,16 @@ def current_user():
     return g.account_user
 
 
+def account_changed(user, *, allow_guest=False):
+    expected = request.headers.get("X-Synergy-Account")
+    identity = str(user["id"]) if user else "guest" if allow_guest else None
+    return expected is not None and expected != identity
+
+
+def valid_request_key(key):
+    return isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9_-]{16,80}", key) is not None
+
+
 def client_ip():
     # Render's public Cloudflare edge replaces this header on incoming requests.
     address_text = request.remote_addr
@@ -36,8 +47,12 @@ def client_ip():
         return "unknown"
 
 
-def throttle(scope, identity, limit, seconds):
-    wait = use_rate_limit(store(), current_app.secret_key, scope, identity, limit, seconds)
+def throttle(scope, identity, limit, seconds, *, cost=1):
+    wait = use_rate_limit(store(), current_app.secret_key, scope, identity, limit, seconds, cost=cost)
     if wait:
         return jsonify(error="Too many requests. Please wait and try again."), 429, {"Retry-After": str(wait)}
     return None
+
+
+def prediction_throttle(cost=1):
+    return throttle("predict-ip", client_ip(), 30, 60, cost=cost)

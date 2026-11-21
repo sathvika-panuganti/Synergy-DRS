@@ -16,6 +16,7 @@ import pandas as pd
 from backend.api import prediction as prediction_api
 from backend.app import create_app
 from backend.services import combination_service, prediction_service, research_features
+from backend.services.account_service import end_session
 from backend.services.database import Database
 
 
@@ -69,6 +70,52 @@ class PredictionUpdates(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json["code"], "missing_features")
         self.assertNotIn("score", response.json)
+        self.assertEqual(self.history(), [])
+
+    def test_comparison_prediction_uses_existing_model_and_skips_history(self):
+        user = self.signup()
+        headers = {"X-Synergy-Account": user["id"], "Idempotency-Key": "comparison-card-key"}
+        preview = self.post("predict", PAYLOAD | {"save_history": False}, headers=headers)
+        self.assertEqual(preview.status_code, 200, preview.json)
+        self.assertEqual(self.history(), [])
+        saved = self.post("predict", PAYLOAD, headers=headers)
+        self.assertEqual(saved.json, preview.json)
+        self.assertEqual(len(self.history()), 1)
+        new_score = preview.json | {"score": 1.25}
+        with patch.object(prediction_api, "predict", return_value=new_score) as infer:
+            compare = self.post("predict", PAYLOAD | {"save_history": False}, headers=headers)
+            self.assertEqual(compare.json, new_score)
+            replay = self.post("predict", PAYLOAD | {"save_history": True}, headers=headers)
+            self.assertEqual(replay.json, saved.json)
+            infer.assert_called_once()
+        self.assertEqual(len(self.history()), 1)
+
+    def test_history_option_is_boolean_and_preserves_account_guards(self):
+        guest = {"X-Synergy-Account": "guest"}
+        payload = PAYLOAD | {"save_history": False}
+        self.assertEqual(self.post("predict", payload, headers=guest).status_code, 200)
+        self.assertEqual(self.post("predict", PAYLOAD, headers=guest).status_code, 409)
+        user = self.signup()
+        self.assertEqual(self.post("predict", payload, headers=guest).json["code"], "session_changed")
+        for value in (None, "false", 0, 1, [], {}):
+            with self.subTest(value=value):
+                response = self.post("predict", PAYLOAD | {"save_history": value})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("save_history", response.json["error"])
+        forbidden = self.post("predict", payload, headers={"Origin": "https://other.test"})
+        self.assertEqual(forbidden.status_code, 403)
+        # A logout during inference invalidates the original comparison request.
+        token = self.client.get_cookie(self.app.config["ACCOUNT_COOKIE"], domain="synergy.test").value
+
+        def revoked(*inputs):
+            end_session(self.db, token)
+            return prediction_service.predict(*inputs)
+
+        with patch.object(prediction_api, "predict", side_effect=revoked):
+            changed = self.post("predict", payload, headers={"X-Synergy-Account": user["id"]})
+        self.assertEqual(changed.status_code, 409, changed.json)
+        self.assertEqual(changed.json["code"], "session_changed")
+        self.post("login", {"username": "Alice", "password": PASSWORD})
         self.assertEqual(self.history(), [])
 
     def test_feature_lookup_raises_typed_error_for_absent_required_vector(self):

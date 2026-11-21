@@ -11,6 +11,40 @@
 </head>
 
 <body>
+    <p id="session-status" class="session-status" role="status">Checking your session…</p>
+    <main id="sign-in" class="sign-in" aria-labelledby="account-title" hidden>
+        <div class="sign-in-art">
+            <div class="brand sign-in-brand">
+                <span class="brand-icon" aria-hidden="true"><img src="images/reference-logo-dark.png" alt="" width="45" height="45"></span>
+                <span>Synergy <span class="muted">Predictor</span><small>CANCER RESEARCH TOOL</small></span>
+            </div>
+            <img class="sign-in-dna" src="images/reference-dna-full-dark.png" alt="" width="453" height="345">
+            <p class="sign-in-caption">Drug interaction predictions in cancer cell lines</p>
+        </div>
+        <div class="sign-in-content">
+            <section class="sign-in-card" aria-labelledby="account-title">
+                <h1 id="account-title" tabindex="-1">Log in</h1>
+                <p id="account-intro">Log in to save predictions and access your research history.</p>
+                <form id="account-form" class="account-form" method="post">
+                    <label>Username<input id="account-username" name="username" minlength="3" maxlength="32"
+                            autocomplete="username" required></label>
+                    <label>Password<input id="account-password" name="password" type="password" minlength="8"
+                            maxlength="256" autocomplete="current-password" required>
+                        <small id="account-password-hint" hidden>Use at least 8 characters. A passphrase works well.</small>
+                    </label>
+                    <p id="account-error" class="account-error" role="alert" hidden></p>
+                    <button id="account-submit" class="button primary full" type="submit">Log in</button>
+                </form>
+                <p class="account-switch"><span id="account-switch-copy">New to Synergy Predictor?</span>
+                    <button id="account-switch" class="text-button" type="button">Create account</button>
+                </p>
+                <div class="sign-in-guest">
+                    <button id="continue-as-guest" class="text-button" type="button">Continue as guest</button>
+                </div>
+            </section>
+        </div>
+    </main>
+    <div id="dashboard" hidden>
     <header><a class="brand" href="#top"><span class="brand-icon" aria-hidden="true">
                 <img class="reference-logo-light" src="images/reference-logo-light.png" alt="" width="45" height="45">
                 <img class="reference-logo-dark" src="images/reference-logo-dark.png" alt="" width="45" height="45">
@@ -19,13 +53,14 @@
         <span class="header-caption">Drug combination research</span>
         <div class="header-actions">
             <nav aria-label="Main navigation"><a href="#top">Home</a><a href="#predict">Prediction</a><a
+                    href="#compare" aria-label="Compare Combinations">Compare</a><a
                     href="#performance">Performance</a><a href="#about">About</a></nav>
             <button id="account-button" class="account-button" type="button">Log in</button>
             <button id="theme" class="icon-button" aria-label="Toggle theme" aria-pressed="false">◐</button>
         </div>
         <p id="header-account-error" class="account-error" role="alert" hidden></p>
     </header>
-    <main id="top">
+    <main id="top" tabindex="-1">
         <section class="hero">
             <div class="hero-dna" aria-hidden="true">
                 <img class="reference-dna-light" src="images/reference-dna-full-light.png" alt="" width="455" height="348">
@@ -51,7 +86,10 @@
             <div><span class="eyebrow">DRUG COMBINATION RESEARCH</span>
                 <h1>Explore drug synergy</h1>
                 <p>Predict whether two drugs could have a stronger effect together than expected in lab-grown cells.</p>
-                <a class="button primary" href="#predict">Try a prediction <span aria-hidden="true">→</span></a>
+                <div class="hero-actions">
+                    <a class="button primary" href="#predict">Try a prediction <span aria-hidden="true">→</span></a>
+                    <button id="open-beginner-guide" class="text-button" type="button">Beginner’s Guide</button>
+                </div>
             </div>
             <div class="hero-card">
                 <img class="research-photo" src="images/reference-lab.jpg" alt="" width="320" height="77"><span>RESEARCH DATA</span>
@@ -169,6 +207,79 @@
                     <p class="notice">Loading examples…</p>
                 </div>
             </div>
+        </section>
+        <section id="compare" class="section" aria-labelledby="compare-heading">
+            <div class="section-heading">
+                <h2 id="compare-heading">Compare Combinations</h2>
+                <p>Enter two or three drug pairs using drug names or SMILES.</p>
+            </div>
+            <form id="compare-form" class="panel compare-panel">
+                <p class="compare-guidance"><strong>Recommended</strong> Use the same cell line for all pairs for a like-for-like comparison.</p>
+                <div id="compare-cards" class="compare-cards"></div>
+                <div class="compare-actions">
+                    <button id="compare-submit" class="button primary" type="submit" disabled>Compare Predictions</button>
+                    <button id="compare-add" class="account-button" type="button">Add a third combination</button>
+                    <button id="compare-cancel" class="text-button" type="button" hidden>Cancel comparison</button>
+                </div>
+                <p id="compare-status" class="compare-status" role="status" aria-atomic="true" tabindex="-1"></p>
+                <p id="compare-rate-status" class="compare-status" role="status" hidden></p>
+            </form>
+
+            <section id="compare-results" class="panel compare-panel compare-results" aria-labelledby="compare-results-title" hidden>
+                <div class="compare-results-header">
+                    <div>
+                        <h3 id="compare-results-title" tabindex="-1">Comparison results</h3>
+                        <p>Predicted DRS synergy</p>
+                    </div>
+                    <div id="compare-cell-context" class="compare-cell-context" hidden></div>
+                </div>
+                <div class="compare-results-body">
+                    <div class="compare-toolbar">
+                        <label for="compare-sort">Sort results
+                            <select id="compare-sort">
+                                <option value="original">Card order</option>
+                                <option value="descending">Score, highest first</option>
+                                <option value="ascending">Score, lowest first</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p id="compare-partial" class="notice" hidden></p>
+                    <p id="compare-cell-warning" class="notice compare-warning" hidden>Cell lines differ. Use the same cell line for a like-for-like comparison.</p>
+                    <p id="compare-release-warning" class="notice compare-warning" hidden></p>
+                    <div id="compare-result-cards" class="compare-result-cards" role="group" aria-label="Combination scores"></div>
+                    <p id="compare-reference" class="compare-context" role="status" aria-atomic="true" hidden></p>
+                    <div class="compare-actions">
+                        <button id="compare-workbook" class="account-button compare-workbook" type="button" disabled>Export Excel</button>
+                        <a id="compare-export" class="account-button" role="link" aria-disabled="true"
+                            download="synergy-drs-comparison.csv">Export CSV</a>
+                        <button id="compare-save" class="button primary" type="button" disabled>Save Comparison</button>
+                    </div>
+                    <p id="compare-export-status" class="compare-status" role="status"></p>
+                    <p id="compare-save-hint" class="compare-context"></p>
+                    <p id="compare-save-status" class="compare-status" role="status" aria-atomic="true"></p>
+                    <details id="compare-technical" class="compare-technical">
+                        <summary>Score chart and technical details</summary>
+                        <div id="compare-chart" class="compare-chart" role="region" aria-label="Predicted DRS score chart" tabindex="0" hidden></div>
+                        <div class="table-wrap compare-table" role="region" aria-label="Combination results table" tabindex="0">
+                            <table id="compare-result-table"><caption class="sr-only">Predictions by combination</caption></table>
+                        </div>
+                    </details>
+                    <p class="compare-context">A higher predicted synergy score is not evidence of greater clinical effectiveness.</p>
+                </div>
+            </section>
+
+            <p id="compare-guest" class="compare-context">You can compare and export as a guest.
+                <button id="compare-login" class="text-button" type="button">Log in to save comparisons</button>
+            </p>
+            <details id="compare-saved" class="metrics-details compare-saved" hidden>
+                <summary>Saved comparisons</summary>
+                <div class="compare-saved-body">
+                    <p id="compare-saved-status" class="compare-status" role="status" aria-atomic="true"></p>
+                    <ul id="compare-saved-list" class="compare-saved-list"></ul>
+                    <button id="compare-saved-reload" class="text-button" type="button" hidden>Reload saved comparisons</button>
+                    <button id="compare-saved-more" class="text-button" type="button" hidden>Load older comparisons</button>
+                </div>
+            </details>
         </section>
         <section id="explorer" class="section" aria-labelledby="explorer-heading">
             <div class="section-heading">
@@ -323,31 +434,30 @@
         <p class="footer-disclaimer">Predictions are intended for research and educational use and should not be
             implemented Directly.</p>
     </footer>
-    <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title" aria-describedby="account-intro">
+    </div>
+    <dialog id="beginner-guide" class="beginner-guide" aria-labelledby="guide-title">
+        <h2 id="guide-title" tabindex="-1" autofocus>Beginner’s Guide</h2>
+        <p class="guide-intro">Run your first drug combination prediction.</p>
+        <ol class="guide-steps" role="list">
+            <li><strong>Choose two drugs</strong><p>Enter each drug by name or SMILES.</p></li>
+            <li><strong>Run a prediction</strong><p>Select a cell line, then run the prediction.</p></li>
+            <li><strong>Read your result</strong><p>Check the predicted score and interaction label. Use the same cell line when comparing pairs.</p></li>
+        </ol>
+        <p class="guide-note"><strong>Research use only</strong><br>Predictions do not establish clinical effectiveness.</p>
+        <div class="guide-actions">
+            <button id="guide-start" class="button primary" type="button">Start predicting</button>
+            <button id="guide-skip" class="text-button" type="button">Skip for now</button>
+        </div>
+    </dialog>
+    <dialog id="account-dialog" class="account-dialog history-mode" aria-labelledby="history-title" aria-describedby="history-intro">
         <div class="account-dialog-head">
-            <div><span id="account-eyebrow" class="eyebrow">SYNERGY DRS ACCOUNT</span>
-                <h2 id="account-title">Create your account</h2>
+            <div><span class="eyebrow">YOUR RESEARCH WORKSPACE</span>
+                <h2 id="history-title">Prediction History</h2>
             </div>
             <button id="account-close" class="icon-button" type="button" aria-label="Close">×</button>
         </div>
-        <p id="account-intro">Create an account to save your predictions.</p>
-        <div id="account-forms">
-            <form id="account-form" class="account-form" method="post">
-                <label>Username<input id="account-username" name="username" minlength="3" maxlength="32"
-                        autocomplete="username" required></label>
-                <label>Password<input id="account-password" name="password" type="password" minlength="8"
-                        maxlength="256" autocomplete="new-password" aria-describedby="account-password-hint"
-                        required><small id="account-password-hint">Use at least 8 characters. A passphrase works
-                        well.</small></label>
-                <p id="account-error" class="account-error" role="alert" hidden></p>
-                <button id="account-submit" class="button primary full" type="submit">Create account</button>
-            </form>
-            <p class="account-switch"><span id="account-switch-copy">Already have an account?</span>
-                <button id="account-switch" class="text-button" type="button">Log in</button>
-            </p>
-            <button id="account-skip" class="text-button skip-button" type="button">Skip for now</button>
-        </div>
-        <div id="account-history" hidden>
+        <p id="history-intro"></p>
+        <div id="account-history">
             <p id="history-status" class="notice" role="status"></p>
             <div id="history-table-wrap" class="table-wrap history-table" role="region" aria-label="Saved predictions"
                 tabindex="0" hidden>
@@ -381,6 +491,7 @@
         </div>
     </dialog>
     <script src="script.js"></script>
+    <script src="comparison.js" defer></script>
 </body>
 
 </html>

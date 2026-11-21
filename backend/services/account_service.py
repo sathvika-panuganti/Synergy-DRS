@@ -53,7 +53,7 @@ def create_user(store, username, password):
     password_hash = generate_password_hash(password, method="scrypt")
     with store.connect() as db:
         row = store.execute(db, """INSERT INTO users (username, password_hash) VALUES (?, ?)
-            ON CONFLICT DO NOTHING RETURNING id, username""", (username, password_hash)).fetchone()
+            ON CONFLICT DO NOTHING RETURNING id, username, beginner_guide_seen""", (username, password_hash)).fetchone()
     if row is None:
         raise DuplicateUsername("That username is already in use.")
     return dict(row)
@@ -66,10 +66,12 @@ def authenticate_user(store, username, password):
         return None
     condition = f'({ASCII_FOLD}) COLLATE "C" = ?' if store.postgres else "username = ?"
     with store.connect() as db:
-        user = store.execute(db, f"SELECT id, username, password_hash FROM users WHERE {condition}",
+        user = store.execute(db, f"SELECT id, username, password_hash, beginner_guide_seen FROM users WHERE {condition}",
                              (username.translate(_ASCII_LOWER),)).fetchone()
     matches = check_password_hash(user["password_hash"] if user else _DUMMY_HASH, password)
-    return {"id": user["id"], "username": user["username"]} if matches and user else None
+    if not user or not matches:
+        return None
+    return {key: user[key] for key in ("id", "username", "beginner_guide_seen")}
 
 
 def _token_hash(token):
@@ -88,6 +90,11 @@ def start_session(store, user_id, old_token):
     return token
 
 
+def mark_beginner_guide_seen(store, user_id):
+    with store.connect() as db:
+        store.execute(db, "UPDATE users SET beginner_guide_seen = 1 WHERE id = ? AND beginner_guide_seen = 0", (user_id,))
+
+
 def end_session(store, token):
     if token:
         with store.connect() as db:
@@ -104,18 +111,18 @@ def get_session_user(store, token):
     return dict(row) if row else None
 
 
-def use_rate_limit(store, secret, scope, identity, limit, seconds):
-    """Count attempts atomically across workers and server restarts."""
+def use_rate_limit(store, secret, scope, identity, limit, seconds, *, cost=1):
+    """Reserve attempts in one operation across workers and server restarts."""
     bucket = hmac.new(secret.encode(), f"{scope}:{identity}".encode(), "sha256").hexdigest()
     now = int(time.time())
     # A fixed window starts at the first attempt, including across different clients.
     expires = now + seconds
     with store.connect() as db:
         store.execute(db, "DELETE FROM request_limits WHERE expires_at <= ?", (now,))
-        row = store.execute(db, """INSERT INTO request_limits (bucket, expires_at, attempts) VALUES (?, ?, 1)
-            ON CONFLICT (bucket) DO UPDATE SET attempts = request_limits.attempts + 1
-            WHERE request_limits.attempts < ?
-            RETURNING attempts""", (bucket, expires, limit)).fetchone()
+        row = store.execute(db, """INSERT INTO request_limits (bucket, expires_at, attempts) VALUES (?, ?, ?)
+            ON CONFLICT (bucket) DO UPDATE SET attempts = request_limits.attempts + excluded.attempts
+            WHERE request_limits.attempts + excluded.attempts <= ?
+            RETURNING attempts""", (bucket, expires, cost, limit)).fetchone()
         if row is None:
             blocked = store.execute(db, "SELECT expires_at FROM request_limits WHERE bucket = ?",
                                     (bucket,)).fetchone()
@@ -141,15 +148,18 @@ def find_prediction(store, user_id, key, request_hash):
     return _replay(row, request_hash) if row else None
 
 
-def add_prediction(store, user_id, token, result, key, request_hash):
+def lock_active_session(store, db, user_id, token):
     # Check the original session again after inference. In PostgreSQL, lock it until
     # the write commits so a concurrent logout and history save have a definite order.
+    return store.execute(db, """SELECT user_id FROM account_sessions
+        WHERE token_hash = ? AND user_id = ? AND expires_at > ?""" +
+                         (" FOR UPDATE" if store.postgres else ""),
+                         (_token_hash(token), user_id, int(time.time()))).fetchone() is not None
+
+
+def add_prediction(store, user_id, token, result, key, request_hash):
     with store.connect(exclusive=not store.postgres) as db:
-        active = store.execute(db, """SELECT user_id FROM account_sessions
-            WHERE token_hash = ? AND user_id = ? AND expires_at > ?""" +
-                               (" FOR UPDATE" if store.postgres else ""),
-                               (_token_hash(token), user_id, int(time.time()))).fetchone()
-        if active is None:
+        if not lock_active_session(store, db, user_id, token):
             raise PredictionConflict("Your session changed. Log in again to save predictions.")
         row = store.execute(db, """INSERT INTO prediction_history
             (user_id, drug1, drug2, cell_line, score, classification, selected_model, release_id,

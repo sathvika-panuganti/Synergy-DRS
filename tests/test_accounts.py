@@ -101,6 +101,23 @@ class AccountScenarios:
         self.assertEqual(self.login(password="a wrong long passphrase").status_code, 401)
         self.assertEqual(self.login("aLiCe").status_code, 200)
 
+    def test_beginner_guide_is_remembered_per_account(self):
+        base_url = "https://synergy.test"
+        guide = "/api/account/beginner-guide"
+        self.assertEqual(self.client.post(guide, json={}, base_url=base_url).status_code, 401)
+        first = self.signup()
+        self.assertTrue(first.json["show_beginner_guide"])
+        user_id = first.json["user"]["id"]
+        self.assertTrue(self.login().json["show_beginner_guide"])
+        wrong_account = self.client.post(guide, json={}, base_url=base_url,
+                                         headers={"X-Synergy-Account": "0"})
+        self.assertEqual(wrong_account.status_code, 409)
+        for _ in range(2):
+            saved = self.client.post(guide, json={}, base_url=base_url, headers={"X-Synergy-Account": user_id})
+            self.assertEqual(saved.status_code, 200)
+        self.assertFalse(self.login(client=self.app.test_client()).json["show_beginner_guide"])
+        self.assertTrue(self.signup("Bob").json["show_beginner_guide"])
+
     def test_guest_signed_in_retries_history_privacy_and_restart(self):
         self.assertEqual(self.history().status_code, 401)
         guest = self.predict()

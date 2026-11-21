@@ -1,16 +1,18 @@
 import hashlib
 import json
-import re
 from threading import BoundedSemaphore
 
 from flask import Blueprint, jsonify, request
 
-from ..services.account_service import PredictionConflict, add_prediction, find_prediction
+from ..services.account_service import PredictionConflict, add_prediction, find_prediction, get_session_user
 from ..services.combination_service import rank_combinations
 from ..services.data_service import get_options
 from ..services.prediction_service import predict
 from ..services.research_features import FeatureUnavailableError
-from ..services.request_security import client_ip, current_user, session_token, store, throttle
+from ..services.request_security import (
+    account_changed, client_ip, current_user, prediction_throttle, session_token, store, throttle,
+    valid_request_key,
+)
 
 prediction_api = Blueprint("prediction", __name__)
 # Ranking evaluates all supported pairs. Bound concurrent memory use per worker.
@@ -23,45 +25,76 @@ def options():
     except RuntimeError as error:
         return jsonify({"error": str(error)}), 503
 
-@prediction_api.post("/predict")
-def prediction():
-    body = request.get_json(silent=True)
+class PredictionInputError(ValueError):
+    def __init__(self, message, missing=None):
+        super().__init__(message)
+        self.missing = missing
+
+
+def validate_prediction_inputs(body):
+    required = "Enter two drugs and choose a cell line."
+    invalid = "A drug or cell-line input is invalid or too long."
     if not isinstance(body, dict):
-        return jsonify({"error": "Enter two drugs and choose a cell line."}), 400
+        raise PredictionInputError(required)
     drug1 = body.get("drug1", body.get("drug1_smiles", ""))
     drug2 = body.get("drug2", body.get("drug2_smiles", ""))
     cell_line = body.get("cell_line", "")
     missing = [label for label, value in (("drug1", drug1), ("drug2", drug2), ("cell_line", cell_line))
                if not isinstance(value, str) or not value.strip()]
     if missing:
-        return jsonify({"error": "Enter two drugs and choose a cell line.", "missing": missing}), 400
+        raise PredictionInputError(required, missing)
     inputs = (drug1.strip(), drug2.strip(), cell_line.strip())
     if max(map(len, inputs)) > 1024 or any("\0" in value for value in inputs):
-        return jsonify(error="A drug or cell-line input is invalid or too long."), 400
+        raise PredictionInputError(invalid)
     try:
         for value in inputs:
             value.encode("utf-8")
-    except UnicodeEncodeError:
-        return jsonify(error="A drug or cell-line input is invalid or too long."), 400
+    except UnicodeEncodeError as error:
+        raise PredictionInputError(invalid) from error
+    return inputs
+
+
+def changed_session(save_history):
+    action = "save predictions" if save_history else "compare predictions"
+    return jsonify(error=f"Your session changed. Refresh the page or log in again to {action}.",
+                   code="session_changed"), 409
+
+
+@prediction_api.post("/predict")
+def prediction():
+    body = request.get_json(silent=True)
+    try:
+        inputs = validate_prediction_inputs(body)
+    except PredictionInputError as error:
+        details = {"missing": error.missing} if error.missing else {}
+        return jsonify(error=str(error), **details), 400
+    save_history = body.get("save_history", True)
+    if type(save_history) is not bool:
+        return jsonify(error="save_history must be true or false."), 400
     key = request.headers.get("Idempotency-Key")
-    if key is not None and not re.fullmatch(r"[a-zA-Z0-9_-]{16,80}", key):
+    if key is not None and not valid_request_key(key):
         return jsonify(error="Invalid prediction request key."), 400
     user = current_user()
-    expected = request.headers.get("X-Synergy-Account")
-    if expected is not None and (not user or str(user["id"]) != expected):
-        return jsonify(error="Your session changed. Refresh the page or log in again to save predictions."), 409
-    request_hash = hashlib.sha256(json.dumps(inputs).encode()).hexdigest() if key else None
+    if account_changed(user, allow_guest=not save_history):
+        return changed_session(save_history)
     try:
-        if user and key:
+        # Only a history-writing intent can replay a history record. Keep the
+        # original hash format so keys saved before this version still replay.
+        request_hash = None
+        if save_history and user and key:
+            request_hash = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()
             saved = find_prediction(store(), user["id"], key, request_hash)
             if saved is not None:
                 return jsonify(saved)
-        limited = throttle("predict-ip", client_ip(), 30, 60)
+        limited = prediction_throttle()
         if limited:
             return limited
         result = predict(*inputs)
-        if user:
+        if save_history and user:
             result = add_prediction(store(), user["id"], session_token(), result, key, request_hash)
+        elif user and request.headers.get("X-Synergy-Account") is not None:
+            if account_changed(get_session_user(store(), session_token())):
+                return changed_session(save_history)
         return jsonify(result)
     except PredictionConflict as error:
         return jsonify(error=str(error)), 409

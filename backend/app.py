@@ -7,15 +7,16 @@ from rdkit import rdBase
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from .api.comparisons import comparisons_api
 from .api.prediction import prediction_api
 from .services.account_service import (
     SESSION_SECONDS, DuplicateUsername, authenticate_user, create_user, end_session,
-    delete_history, get_history, login_identity, start_session,
+    delete_history, get_history, login_identity, mark_beginner_guide_seen, start_session,
 )
 from .services.data_service import get_dashboard_data, get_options
 from .services.database import DATABASE_ERRORS, Database
 from .services.prediction_service import load_model
-from .services.request_security import client_ip, current_user, session_token, store, throttle
+from .services.request_security import account_changed, client_ip, current_user, session_token, store, throttle
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,6 +54,7 @@ def create_app(*, production=None, database=None):
     rdBase.DisableLog("rdApp.error")
     rdBase.DisableLog("rdApp.warning")
     app.register_blueprint(prediction_api, url_prefix="/api")
+    app.register_blueprint(comparisons_api, url_prefix="/api")
 
     @app.errorhandler(HTTPException)
     def http_error(error):
@@ -100,13 +102,9 @@ def create_app(*, production=None, database=None):
     def user_payload(user):
         return {"id": str(user["id"]), "username": user["username"]}
 
-    def session_changed(user):
-        expected = request.headers.get("X-Synergy-Account")
-        return expected is not None and (user is None or str(user["id"]) != expected)
-
     def signed_in(user, status=200):
         token = start_session(store(), user["id"], session_token())
-        response = jsonify(user=user_payload(user))
+        response = jsonify(user=user_payload(user), show_beginner_guide=not user["beginner_guide_seen"])
         response.set_cookie(app.config["ACCOUNT_COOKIE"], token, path="/", max_age=SESSION_SECONDS,
                             httponly=True, samesite="Lax", secure=production)
         return response, status
@@ -149,7 +147,7 @@ def create_app(*, production=None, database=None):
     def logout():
         # An expired session can still clear its cookie; a tab for a different user cannot.
         user = current_user() if request.headers.get("X-Synergy-Account") else None
-        if user and session_changed(user):
+        if user and account_changed(user):
             return jsonify(error="Your session changed. Refresh the page before logging out."), 409
         end_session(store(), session_token())
         response = jsonify(ok=True)
@@ -162,12 +160,22 @@ def create_app(*, production=None, database=None):
         user = current_user()
         return jsonify(user=user_payload(user) if user else None)
 
+    @app.post("/api/account/beginner-guide")
+    def beginner_guide():
+        user = current_user()
+        if not user:
+            return jsonify(error="Log in to save your guide preference."), 401
+        if account_changed(user):
+            return jsonify(error="Your session changed. Log in again to save your guide preference."), 409
+        mark_beginner_guide_seen(store(), user["id"])
+        return jsonify(ok=True)
+
     @app.get("/api/history")
     def history():
         user = current_user()
         if not user:
             return jsonify(error="Log in to see your saved predictions."), 401
-        if session_changed(user):
+        if account_changed(user):
             return jsonify(error="Your session changed. Log in again to view your history."), 409
         before = request.args.get("before")
         if before is not None:
@@ -184,7 +192,7 @@ def create_app(*, production=None, database=None):
         user = current_user()
         if not user:
             return jsonify(error="Log in to manage your saved predictions."), 401
-        if session_changed(user):
+        if account_changed(user):
             return jsonify(error="Your session changed. Log in again to manage your history."), 409
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
@@ -209,6 +217,10 @@ def create_app(*, production=None, database=None):
     @app.get("/script.js")
     def script():
         return send_from_directory(app.static_folder, "script.js")
+
+    @app.get("/comparison.js")
+    def comparison_script():
+        return send_from_directory(app.static_folder, "comparison.js")
 
     @app.get("/images/<path:filename>")
     def image_asset(filename):
